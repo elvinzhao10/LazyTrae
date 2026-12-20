@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v2.0.0 — SessionStart hook. Context is advisory.
+# LazyTrae v2.0.1 — SessionStart hook. Context is advisory.
 
 set -euo pipefail
 
@@ -32,7 +32,7 @@ const loopGoal = goal?.title || loop?.active_goal_id || '(none)';
 const iteration = goal ? goal.attempt || 1 : 0;
 const line = value => String(value).replace(/[\r\n\t]/g, ' ');
 
-console.log('[LazyTrae v2.0.0] Session started.\n');
+console.log('[LazyTrae v2.0.1] Session started.\n');
 console.log('Active plan: ' + line(activePlan));
 console.log('Current task: ' + line(currentTask));
 console.log('Blockers:     ' + line(blockers));

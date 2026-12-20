@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.1] — 2026-12-20
+
+- Recover transaction journals under the associated run lock to prevent concurrent replay failures.
+- Detach released locks atomically before removing their contents.
+- Publish matching SHA-256 checksums with release archives. See [release details](RELEASE_NOTES.md).
+
 ## [2.0.0] — 2026-12-19
 
 - Visual project workspace for engineering, research and operations.

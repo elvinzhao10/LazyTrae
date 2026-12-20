@@ -125,7 +125,7 @@ test('packed CLI installs from a cold offline npm cache with only production dep
       env: nodeOnlyEnvironment,
     });
     assert.equal(localResponse.error, undefined);
-    assert.equal(localResponse.result.serverInfo.version, '2.0.0');
+    assert.equal(localResponse.result.serverInfo.version, '2.0.1');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

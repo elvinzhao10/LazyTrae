@@ -14,7 +14,7 @@
 LazyTrae prepares local projects for **TRAE Desktop** and **TRAE CLI**, with a recovery route for legacy TraeWork. The release-owned local launcher supplies the portable installer,
 verification gate, and local MCP server. Automated package checks run on
 Ubuntu and macOS in the repository workflows; host behavior keeps the evidence labels below. The current
-documentation release is `2.0.0`.
+documentation release is `2.0.1`.
 
 The source repository audit at `docs/reference/platform-status-2026-10-30.md`
 records version-specific native features and legacy route limits.

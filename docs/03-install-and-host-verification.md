@@ -1,6 +1,6 @@
 # Package delivery
 
-## 2.0.0 installation and upgrade checklist
+## 2.0.1 installation and upgrade checklist
 
 [Host versions and observed compatibility](reference/host-status-2.0.0.md).
 
@@ -12,12 +12,12 @@
 
 ### Install the versioned archive
 
-The [v2.0.0 release page](https://github.com/elvinzhao10/LazyTrae/releases/tag/v2.0.0) provides immutable assets once published. Download `lazytrae-ai-v2.0.0.tgz` and `SHA256SUMS` from that release. Verify the archive entry in `SHA256SUMS` before extracting or installing. The commands below use the local host installation path; keep the extracted directory or package prefix while referenced. Use a disposable workspace/profile for initial acceptance. The durable GitHub-pinned lifecycle is described separately below.
+The [v2.0.1 release page](https://github.com/elvinzhao10/LazyTrae/releases/tag/v2.0.1) provides immutable assets once published. Download `lazytrae-ai-v2.0.1.tgz` and `SHA256SUMS` from that release. Verify the archive entry in `SHA256SUMS` before extracting or installing. The commands below use the local host installation path; keep the extracted directory or package prefix while referenced. Use a disposable workspace/profile for initial acceptance. The durable GitHub-pinned lifecycle is described separately below.
 
 Install the verified local npm archive into a disposable prefix. Use the executable under that prefix, not a globally installed earlier version:
 
 ```sh
-npm install --prefix "/absolute/path/to/local-prefix" "/absolute/path/to/lazytrae-ai-v2.0.0.tgz"
+npm install --prefix "/absolute/path/to/local-prefix" "/absolute/path/to/lazytrae-ai-v2.0.1.tgz"
 "/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --help
 "/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --root "/absolute/path/to/project" project init --actor local:owner
 "/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --root "/absolute/path/to/project" mcp --dashboard-only --print-config
@@ -32,14 +32,14 @@ TRAE is compatibility-only while hosted account authorization is unavailable. Lo
 
 
 
-**Current documentation release: v2.0.0.** The package can create evidence;
+**Current documentation release: v2.0.1.** The package can create evidence;
 only the selected host can supply discovery and live-session evidence.
 
 This page explains the deployment boundary in code terms. The CLI contains canonical templates and a local MCP runtime; it does not contain Trae's settings database, session state, or live connector process table.
 
 ## Durable lifecycle
 
-After the official tag is published, select `https://github.com/elvinzhao10/LazyTrae/tree/v2.0.0` as the verified source revision for onboarding or update. Preserve the previous version and its receipts. Use the matching native host route. The local archive procedure above does not create a durable source lifecycle receipt.
+After the official tag is published, select `https://github.com/elvinzhao10/LazyTrae/tree/v2.0.1` as the verified source revision for onboarding or update. Preserve the previous version and its receipts. Use the matching native host route. The local archive procedure above does not create a durable source lifecycle receipt.
 
 Prerequisites are **Node.js LTS 24 (recommended) or 22 (supported alternative)** and **Git**. The lifecycle also accepts Node.js LTS 20 for compatibility. Bootstrap with
 `lifecycle onboard` only from the verified official GitHub origin

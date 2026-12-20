@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v2.0.0 — UserPromptSubmit hook
+# LazyTrae v2.0.1 — UserPromptSubmit hook
 # Detects ulw/ultrawork keywords, ulw-loop steering, and context-pressure markers.
 # Detect ultrawork triggers, ulw-loop steering, and rule reinjection needs.
 # Always exits 0 — never blocks a session.
@@ -108,7 +108,7 @@ try {
     && stat.isFile() && !stat.isSymbolicLink()
     && fs.realpathSync(candidate)===candidate
     && packageJson.name==="lazytrae-ai"
-    && packageJson.version==="2.0.0";
+    && packageJson.version==="2.0.1";
   if(valid) process.stdout.write(candidate);
 } catch (_) {}
 ' "$launcher" 2>/dev/null || true)

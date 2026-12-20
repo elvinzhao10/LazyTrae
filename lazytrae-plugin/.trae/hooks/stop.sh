@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v2.0.0 — Stop hook
+# LazyTrae v2.0.1 — Stop hook
 # Emits continuation reminder if active work is incomplete.
 # Provide start-work continuation and executor evidence verification.
 # Always exits 0 — never blocks a session.

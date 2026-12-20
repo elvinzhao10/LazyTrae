@@ -119,7 +119,9 @@ function withRunLock(repoRoot, key, callback) {
   } finally {
     const owner = readLockOwner(lockDir);
     if (!owner || owner.token !== token) throw new Error(`Lost transaction lock ownership for ${key}.`);
-    fs.rmSync(lockDir, { recursive: true });
+    const released = `${lockDir}.candidate-${process.pid}-${token}`;
+    fs.renameSync(lockDir, released);
+    fs.rmSync(released, { recursive: true });
     syncDirectory(locks);
   }
 }
@@ -187,29 +189,27 @@ function recoverRunLocked(repoRoot, key) {
   for (const entry of fs.readdirSync(journals).sort()) {
     if (!entry.startsWith(`${key}-`)) continue;
     const txDir = path.join(journals, entry);
+    if (!fs.statSync(txDir).isDirectory()) throw new Error(`Invalid transaction journal entry at ${txDir}.`);
     const journalPath = path.join(txDir, 'journal.json');
     if (!fs.existsSync(journalPath)) cleanupTransaction(txDir, journals);
-    else recoverJournal(repoRoot, txDir, readJournal(txDir));
+    else {
+      const journal = readJournal(txDir);
+      if (journal.run_key !== key) throw new Error(`Invalid transaction journal at ${journalPath}.`);
+      recoverJournal(repoRoot, txDir, journal);
+    }
   }
 }
 
 function recoverTransactions(repoRoot) {
   const journals = path.join(transactionRoot(repoRoot), 'journals');
   if (!fs.existsSync(journals)) return;
+  const keys = new Set();
   for (const entry of fs.readdirSync(journals).sort()) {
-    const txDir = path.join(journals, entry);
-    if (!fs.existsSync(txDir)) continue;
-    if (!fs.statSync(txDir).isDirectory()) throw new Error(`Invalid transaction journal entry at ${txDir}.`);
-    const journalPath = path.join(txDir, 'journal.json');
-    if (!fs.existsSync(journalPath)) {
-      const match = /^([a-f0-9]{32})-/.exec(entry);
-      if (!match) throw new Error(`Unreadable transaction journal at ${journalPath}.`);
-      withRunLock(repoRoot, match[1], () => recoverRunLocked(repoRoot, match[1]));
-      continue;
-    }
-    const journal = readJournal(txDir);
-    withRunLock(repoRoot, journal.run_key, () => recoverRunLocked(repoRoot, journal.run_key));
+    const match = /^([a-f0-9]{32})-/.exec(entry);
+    if (!match) throw new Error(`Invalid transaction journal entry at ${path.join(journals, entry)}.`);
+    keys.add(match[1]);
   }
+  for (const key of keys) withRunLock(repoRoot, key, () => recoverRunLocked(repoRoot, key));
 }
 
 function runTransaction(repoRoot, runId, prepare) {
