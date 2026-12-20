@@ -2,15 +2,11 @@
 
 ![LazyTrae](lazytrae-banner.jpg)
 
-[![Version 2.0.0](https://img.shields.io/badge/release-2.0.0-0d9488)](RELEASE_NOTES.md)
-[![CI](https://github.com/elvinzhao10/LazyTrae/actions/workflows/ci.yml/badge.svg)](https://github.com/elvinzhao10/LazyTrae/actions/workflows/ci.yml)
-[![MIT License](https://img.shields.io/badge/license-MIT-silver)](LICENSE)
-
 **A native workspace for AI-assisted project work in TRAE.**
 
 LazySeries helps you research, plan, build, review and hand off work with your existing assistant. Ask in natural language. Larger tasks can use native parallel workers, a shared project record and an interactive Canvas. Simple tasks stay direct.
 
-**Version 2.0.0** brings the six LazySeries integrations to one visual project workspace. TRAE is a compatibility route while hosted account authorization remains unavailable. The native CLI package and local dashboard registration were exercised.
+**Current release v2.0.0** brings the six LazySeries integrations to one visual project workspace. TRAE is a compatibility route while hosted account authorization remains unavailable. The native CLI package and local dashboard registration were exercised.
 
 [Get started](#get-started) · [Dashboard](#dashboard) · [Workflow examples](docs/reference/workflows-2.0.0.md) · [Host setup](#host-setup) · [Documentation](docs/README.md) · [Release notes](RELEASE_NOTES.md)
 
