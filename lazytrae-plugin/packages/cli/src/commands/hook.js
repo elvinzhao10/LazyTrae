@@ -7,21 +7,14 @@ const {
   malformedAdaptiveDirective,
   processAdaptivePrompt,
 } = require('../lib/adaptive-runtime');
+const { coordinatedWorkContext } = require('../lib/adaptive-policy');
 const { deriveContextCapsule } = require('../lib/context-capsule');
 const { localCommand } = require('../lib/local-command');
 const { assertSafeRepoWritePath } = require('../lib/path-boundary');
+const { detectRepoRoot } = require('../lib/loop-store');
 
 const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 const CONTEXT_MARKERS = /context compacted|context_length_exceeded|skill descriptions were shortened|context_too_large|codex ran out of room|your input exceeds the context window|long threads and multiple compactions/i;
-
-function detectRepoRoot() {
-  let dir = process.cwd();
-  while (dir !== path.dirname(dir)) {
-    if (fs.existsSync(path.join(dir, '.git'))) return dir;
-    dir = path.dirname(dir);
-  }
-  return process.cwd();
-}
 
 const VALID_EVENTS = ['session-start', 'user-prompt-submit', 'pre-tool-use', 'post-tool-use', 'notification', 'stop', 'recover-context'];
 
@@ -53,7 +46,7 @@ function parsePrompt(stdinData, args) {
         ? event.prompt ?? event.user_prompt
         : null;
       return typeof prompt === 'string' && prompt.trim()
-        ? { ok: true, prompt }
+        ? { ok: true, prompt, context: coordinatedWorkContext(event.adaptive_context) }
         : { ok: false, prompt: null };
     } catch (_) {
       return { ok: false, prompt: null };
@@ -179,8 +172,13 @@ Examples:
   if (eventName === 'user-prompt-submit') {
     const parsed = parsePrompt(stdinData, args);
     const adaptive = parsed.ok
-      ? processAdaptivePrompt({ repoRoot, prompt: parsed.prompt })
+      ? processAdaptivePrompt({ repoRoot, prompt: parsed.prompt, context: parsed.context,
+        skipConversation: process.env.LAZYTRAE_ADAPTIVE_ONLY !== '1' || process.env.LAZYTRAE_CONVERSATION_SKIP === '1' })
       : { directive: malformedAdaptiveDirective(), warning: null };
+    if (adaptive.directive.dispatch === 'skipped:conversation') {
+      if (process.env.LAZYTRAE_ADAPTIVE_ONLY === '1') process.stdout.write('{"lazytraeNoAdvisory":"conversation"}\n');
+      return;
+    }
     process.stdout.write(formatAdaptiveDirective(adaptive.directive));
     if (adaptive.warning) process.stderr.write(`[LazyTrae hook warning] ${adaptive.warning}\n`);
     if (parsed.ok

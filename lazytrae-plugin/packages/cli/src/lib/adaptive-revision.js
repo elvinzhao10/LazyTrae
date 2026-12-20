@@ -53,7 +53,7 @@ function readBoundedRegularFile(filePath, deadline) {
       || Date.now() >= deadline) {
       return null;
     }
-    const buffer = Buffer.allocUnsafe(MAX_UNTRACKED_FILE_BYTES + 1);
+    const buffer = Buffer.allocUnsafe(Number(before.size) + 1);
     let offset = 0;
     while (offset < buffer.length) {
       if (Date.now() >= deadline) return null;
@@ -125,10 +125,11 @@ function computeRevisionFingerprint(repoRoot) {
   try {
     const root = fs.realpathSync.native(repoRoot);
     const head = gitBytes(root, ['rev-parse', '--verify', 'HEAD']);
+    if (!head) return { status: 'unavailable', digest: null };
     const staged = gitBytes(root, ['diff', '--binary', '--no-ext-diff', '--no-textconv', '--no-color', '--cached', 'HEAD']);
     const working = gitBytes(root, ['diff', '--binary', '--no-ext-diff', '--no-textconv', '--no-color']);
     const listing = gitBytes(root, ['ls-files', '--others', '--exclude-standard', '-z']);
-    if (!head || !staged || !working || !listing) {
+    if (!staged || !working || !listing) {
       return { status: 'unavailable', digest: null };
     }
     const untracked = untrackedMaterial(root, listing);

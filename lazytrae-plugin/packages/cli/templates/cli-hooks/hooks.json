@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "node .trae/cli/lazytrae-worker.cjs", "timeout": 5 }] }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "node .trae/cli/lazytrae-worker.cjs", "timeout": 5 }] }
+    ]
+  }
+}

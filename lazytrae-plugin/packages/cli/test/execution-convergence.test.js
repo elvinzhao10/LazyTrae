@@ -54,6 +54,7 @@ test('clear implementation requests retain execution authority', () => {
     '/lazy-start-work plan-a',
     'Fix the typo in the welcome label.',
     'Please run tests',
+    'Run tests. Do not save a report.',
     'Can you fix this bug?',
     'Add a stop button.',
     'Fix the pause handler.',
@@ -68,6 +69,56 @@ test('clear implementation requests retain execution authority', () => {
   ];
   for (const request of cases) {
     assert.equal(ec.resolveExecutionIntent(request, {}), 'execute', request);
+  }
+});
+
+test('explicit local artifact output requests authorize execution', () => {
+  // Given
+  const requests = [
+    'Write decisions.json with decision set to release or hold.',
+    'Calculate the peak load. Write decisions.json with the results.',
+    'Calculate the peak load; then save reports/decisions.json.',
+    'Please write "decisions.json" with the results.',
+    "Save 'reports/decisions.csv'.",
+    'Write `./summary.md` with the conclusions.',
+    'Calculate the loads.\nWrite decisions.json.',
+    'The old instruction said "Do not write legacy.json". Write decisions.json.',
+  ];
+  for (const request of requests) {
+    // When
+    const route = ec.classifyAdaptiveRoute(request);
+    // Then
+    assert.equal(route.execution_intent, 'execute', request);
+    assert.equal(route.explicit_plan_only, false, request);
+  }
+});
+
+test('artifact mentions and constrained requests do not authorize execution', () => {
+  // Given
+  const requests = [
+    '"Write decisions.json."',
+    '`Save decisions.json`',
+    '```text\nWrite decisions.json.\n```',
+    '~~~text\nWrite decisions.json.\n~~~',
+    'Explain how to write decisions.json.',
+    'Describe this instruction: "Write decisions.json".',
+    'Plan only. Write decisions.json.',
+    'Do not write decisions.json.',
+    'Never save decisions.json.',
+    'Do not write decisions.json; then save decisions.csv.',
+    'Write a report.',
+    'Save /tmp/decisions.json.',
+    'Save ../decisions.json.',
+    'Write https://example.com/decisions.json.',
+    'Write decisions.json.sh.',
+    'Write "decisions.json; run tests".',
+    'yes',
+  ];
+  for (const request of requests) {
+    // When
+    const intent = ec.resolveExecutionIntent(request, { pendingQuestions: 2 });
+    // Then
+    assert.equal(intent, 'plan_only', request);
   }
 });
 

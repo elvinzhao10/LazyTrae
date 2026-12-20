@@ -98,6 +98,64 @@ test('explicit workflows remain authoritative without silently adding implementa
   assert.equal(loop.mode, 'long-horizon');
 });
 
+test('a bounded deliverable can discuss releases or security without an independent review workflow', () => {
+  for (const prompt of [
+    'Draft a summary of the release notes for the internal meeting.',
+    'Research ways to improve security awareness training.',
+    'Could you please summarise the attached security memo?',
+    'Draft the release announcement, but do not publish.',
+  ]) {
+    const decision = classifyAdaptiveDecision(prompt);
+    assert.equal(decision.mode, 'direct', prompt);
+    assert.equal(decision.verification_level, 'targeted', prompt);
+    assert.equal(decision.approval_required, false, prompt);
+    assert.match(decision.snapshot.nextAction, /requested deliverable/, prompt);
+  }
+});
+
+test('explicit risk signals, broader scope and publishing retain their routing', () => {
+  const prompt = 'Draft a summary of the release notes for the internal meeting.';
+  assert.equal(classifyAdaptiveDecision(prompt, { risk_signals: ['security'] }).mode, 'orchestrated');
+  assert.equal(classifyAdaptiveDecision(prompt, { scope: 'broad' }).mode, 'planned');
+  assert.equal(classifyAdaptiveDecision('Change the authorization flow for the release.').mode, 'orchestrated');
+  assert.equal(classifyAdaptiveDecision('Draft the release notes, change authorization for customer data access.').mode, 'orchestrated');
+  const publishing = classifyAdaptiveDecision('Draft the release announcement, then publish the release package to the marketplace.');
+  assert.equal(publishing.mode, 'orchestrated');
+  assert.equal(publishing.approval_required, true);
+});
+
+test('reading a local document does not infer risk from its filename', () => {
+  for (const prompt of [
+    'Read release-notes.md. Write a five-bullet summary in summary.md.',
+    'Open `reports/security-training.csv`, then summarize it in summary.md.',
+  ]) {
+    const decision = classifyAdaptiveDecision(prompt);
+    assert.equal(decision.mode, 'direct', prompt);
+    assert.equal(decision.verification_level, 'targeted', prompt);
+    assert.equal(decision.approval_required, false, prompt);
+    assert.equal(decision.snapshot.requestDigest, digest(prompt), prompt);
+  }
+});
+
+test('document reads preserve explicit risk, editable paths and raw approval checks', () => {
+  const prompt = 'Read release-notes.md. Write a five-bullet summary in summary.md.';
+  const observedRisk = classifyAdaptiveDecision(prompt, { risk_signals: ['security'] });
+  assert.equal(observedRisk.mode, 'orchestrated');
+  assert.ok(observedRisk.responsibilities.includes('security-review'));
+  assert.ok(!observedRisk.responsibilities.includes('release-review'));
+
+  for (const request of [
+    'Read release-notes.md. Modify the release package.',
+    'Read authorization-policy.ts. Write an implementation note in summary.md.',
+    'Edit release-notes.md with the new details.',
+  ]) {
+    assert.equal(classifyAdaptiveDecision(request).mode, 'orchestrated', request);
+  }
+  const publish = classifyAdaptiveDecision('Read release-notes.md. Publish the release package to the marketplace.');
+  assert.equal(publish.mode, 'orchestrated');
+  assert.equal(publish.approval_required, true);
+});
+
 test('named workflow recognition ignores negated and incidental mentions', () => {
   // Given/When: one prompt replaces a negated workflow and another only discusses it.
   const replacement = classifyAdaptiveDecision('Do not use lazy-ulw-plan, use lazy-ulw-loop instead.');

@@ -131,7 +131,7 @@ test('published guidance matches the explicit external-capability contract', () 
   assert.match(initDeep, /Do NOT enable optional MCP\s+capabilities or install external dependencies during InitDeep/);
 
   const packageReadme = fs.readFileSync(path.join(REPO_ROOT, 'packages/cli/README.md'), 'utf8');
-  assert.match(packageReadme, /8 MCP declarations; one executable core server and seven disabled placeholders/);
+  assert.match(packageReadme, /One executable core MCP declaration by default/);
 
   const guidance = inventoryRecords([
     path.join(REPO_ROOT, 'packages/cli/README.md'),

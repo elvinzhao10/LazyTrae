@@ -4,8 +4,26 @@ const { boundedStrings } = require('./adaptive-identity');
 
 const EXPLICIT_WORKFLOWS = Object.freeze([
   ['lazy-init-deep', 'assisted'], ['lazy-start-work', 'assisted'], ['lazy-ulw-plan', 'planned'],
-  ['lazy-review-work', 'orchestrated'], ['lazy-ulw-loop', 'long-horizon'], ['lazy-ultrawork', 'orchestrated'], ['lazy-verifier', 'direct'],
+  ['lazy-review-work', 'orchestrated'], ['lazy-collaborate', 'orchestrated'], ['lazy-ulw-loop', 'long-horizon'],
+  ['lazy-ultrawork', 'orchestrated'], ['lazy-verifier', 'direct'],
 ]);
+
+function coordinatedWorkContext(source) {
+  if (!Array.isArray(source?.independent_workstreams) || source.independent_workstreams.length < 2) return {};
+  const context = { independent_workstreams: ['workstream-1', 'workstream-2'] };
+  const risk = [source.current_risk, source.currentRisk];
+  if (risk.includes('high')) context.current_risk = 'high';
+  else if (risk.includes('material')) context.current_risk = 'material';
+  const riskSignals = boundedStrings(source.risk_signals);
+  if (riskSignals.length) {
+    const text = riskSignals.join(' ');
+    context.risk_signals = ['review-signal'];
+    if (/security|authorization|permission/i.test(text)) context.risk_signals.push('security-sensitive');
+    if (/release|publication|publish|deploy|version bump/i.test(text)) context.risk_signals.push('release-or-publication');
+  }
+  if (boundedStrings(source.scope_signals).length) context.scope_signals = ['scope-review-signal'];
+  return context;
+}
 
 function explicitWorkflow(text, context) {
   const lowered = text.toLowerCase().replace(/[’‘]/g, "'");
@@ -56,13 +74,16 @@ function explicitWorkflow(text, context) {
   return matches[0] || null;
 }
 
-function reasonSet(mode, stale, context, text) {
+function reasonSet(mode, stale, context, text, standardCoordination) {
   if (stale || context.material_change || context.prior_completion_recorded) {
     return ['The revision fingerprint changed materially.', 'Prior completion evidence is stale.'];
   }
   if (context.signals?.verification_failure) return ['Verification failure added debugging.', 'Broader scope justified one mode increase.'];
   if (context.signals?.capability_unavailable) {
     return ['The preferred capability class is unavailable.', 'A safe substitution preserves assisted mode.'];
+  }
+  if (standardCoordination) {
+    return ['Independent workstreams require orchestration.', 'Standard verification covers the combined deliverable.'];
   }
   const risks = `${text} ${boundedStrings(context.risk_signals).join(' ')}`;
   if (mode === 'orchestrated' && /\b(security|authorization)\b/i.test(risks)) {
@@ -88,7 +109,7 @@ function responsibilitySet(mode, text, context, base) {
   return [...new Set(values)];
 }
 
-function ownershipFor(mode, stages, responsibilities) {
+function ownershipFor(mode, stages, responsibilities, verificationLevel) {
   const stageResponsibility = {
     understand: 'exploration', plan: 'planning', implement: 'implementation', debug: 'debugging',
     verify: 'verification', continue: 'continuity',
@@ -99,7 +120,7 @@ function ownershipFor(mode, stages, responsibilities) {
       ? responsibilities.filter((item) => item.endsWith('-review'))
       : [stageResponsibility[stage]].filter(Boolean);
     for (const responsibility of owners) {
-      const ownerClass = stage === 'review' || (mode === 'orchestrated' && stage === 'verify')
+      const ownerClass = stage === 'review' || (verificationLevel === 'independent' && stage === 'verify')
         ? 'independent-reviewer'
         : stage === 'continue' ? 'continuity-owner'
           : ['understand', 'plan'].includes(stage) && !['direct', 'assisted'].includes(mode)
@@ -123,4 +144,4 @@ function authorityBoundary(mode, explicitPlanOnly, context, approvalRequiredClas
   return { automatic, approval_required: gated };
 }
 
-module.exports = { authorityBoundary, explicitWorkflow, ownershipFor, reasonSet, responsibilitySet };
+module.exports = { authorityBoundary, coordinatedWorkContext, explicitWorkflow, ownershipFor, reasonSet, responsibilitySet };

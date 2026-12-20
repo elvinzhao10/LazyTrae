@@ -1,6 +1,6 @@
 # Safe removal
 
-**Current documentation release: v1.4.1.** Removal never turns a generated
+**Current documentation release: v2.0.0.** Removal never turns a generated
 artifact into a claim about a host installation or registration.
 
 Removal follows ownership, not a broad directory delete. LazyTrae removes only
@@ -42,10 +42,9 @@ approves that host-managed change, then observe that the registration is gone:
 - **TraeCode:** remove or disable a separately added `lazytrae` server through
   the IDE’s MCP settings.
 - **TraeWork:** remove `lazytrae mcp` through **Settings → MCP**.
-- **TraeCode CLI:** remove the registration through the selected build's
-  documented/manual MCP settings flow, then start a new session and confirm
-  the registration is absent. No public universal TraeCode CLI MCP removal command
-  is assumed.
+- **TRAE CLI 2.0:** on builds that expose it, run `traecli mcp remove NAME`
+  for the registered name. Use `traecli mcp list` and confirm in a new
+  session. For older builds, use their MCP settings.
 
 Removing TraeCode CLI itself is a separate platform package-removal action.
 Use only the normal removal flow documented by the installer or package

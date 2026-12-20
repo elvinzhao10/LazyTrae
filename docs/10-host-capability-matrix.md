@@ -1,6 +1,6 @@
 # Host capability matrix
 
-**Current documentation release: v1.4.1 (release candidate).** This is a boundary matrix, not a
+**Current documentation release: v2.0.0 (release candidate).** This is a boundary matrix, not a
 claim that a package result has made any host ready.
 
 LazyTrae deliberately aligns policy and package safety across Trae surfaces while keeping host adapters distinct. The same project assets may be present on two surfaces without both hosts exposing the same discovery or registration behavior.
@@ -37,7 +37,7 @@ The host adapter differs, but the safety model does not:
 
 - **Host integration:** IDE, Work, and CLI each own discovery, registration, session lifetime, and event delivery.
 - **State/path:** project assets live in `.trae/` and `.lazytrae/`; the verified Work skills path is macOS `~/.trae-cn/skills/`; host settings and credentials remain user-owned.
-- **Inventory:** eight MCP declarations are shipped: one executable core server and seven disabled placeholders. Optional providers remain explicit lifecycle decisions.
+- **Inventory:** the project declaration starts with one executable core server. Optional providers require explicit selection.
 
 ## v1.1 host-native routes
 
@@ -59,7 +59,7 @@ MCP, and observation evidence must be fingerprint-bound and current first.
 | Workflow guidance | Ships template skills, commands, agents, rules, and hooks. | Decides discovery/exposure on IDE, Work, or CLI. | A copied template is not proof that a host loaded it. |
 | Installation | `init`/`sync` performs managed project writes and load checks. | Owns Work global skill discovery and CLI/IDE session behavior. | An initialized project is not a connected host session. |
 | Hook policy | Ships advisory scripts and mappings. | Delivers events and defines hook lifecycle semantics. | The shipped adapter uses CLI/MCP completion gates; native CN IDE hooks separately support blocking decisions. |
-| Local MCP | Ships one core stdio server and disabled placeholders. | Starts, registers, and displays the connection. | A declaration is not a connection. |
+| Local MCP | Declares one core stdio server by default. | Starts, registers, and displays the connection. | A declaration is not a connection. |
 | Optional providers | Implements policy, receipts, and managed namespaced entries. | Stores credentials and applies connector/network policy. | Selection/receipt status is not provider authorization or connection. |
 | Adaptive context | Selects from native current state and emits a bounded capsule only for a full identity match. | May receive an advisory presentation; execution remains host-observed. | `presented-to-host` is not a claim that proprietary host execution occurred. |
 
@@ -70,13 +70,14 @@ The complete dependency classification is in [Dependency and host boundary refer
 Use the absolute release-owned launcher. `load-check --host work` and
 `load-check --host cli` print the local core connector between
 `LAZYTRAE_MCP_JSON_BEGIN` and `LAZYTRAE_MCP_JSON_END`. For Work, paste that
-JSON in **Settings → MCP** after approval. For CLI, use the selected build's
-documented/manual MCP settings flow; CLI 2.0 documents TOML, so the printed JSON is not TOML to paste verbatim. No public universal MCP registration
-command is assumed. Paste, reload/new session, and live verification are
+JSON in **Settings → MCP** after approval. Public CLI 2.0 build 0.221.0
+accepts the selected server object through `traecli mcp add-json NAME JSON`.
+Registration, reload or a new session, and live verification are
 separate one-action handoffs. The launcher is the **documented package route**;
 supplied macOS IDE/Work behavior is an **observed prerelease route**; without a
-current observation, **HOST READINESS: PENDING**. The supplied QA could not
-access TraeCode CLI, so its live-host route is explicitly unverified.
+current observation, **HOST READINESS: PENDING**. CLI 0.221.0 registration
+and tool discovery were observed in an isolated profile. Model execution
+in a signed-in CLI session remains open.
 
 ## Host evidence scope
 

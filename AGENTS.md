@@ -4,14 +4,14 @@
 
 [Official TRAE documentation](https://docs.trae.cn/enterprise_traecode-and-traework-merged-as-all-new-trae) describes the merged TRAE application with **Agent mode** and **IDE mode**, plus desktop, web and mobile clients. TraeCode and TraeWork are legacy product names. Select the actual mode, region and build before using a package route.
 
-Existing `ide`, `work` and `cli` values are compatibility adapter IDs. `ide` supplies project artifacts for the IDE route; `work` retains the historical Work Skills/manual-MCP handoff and does **not** establish compatibility with the merged Agent mode. Use the merged client's documented configuration and observe the current session before claiming support. `cli` remains the separate TRAE CLI adapter. A version/help probe recognizes current TRAE/TRAE CLI banners but never proves a mode, plugin discovery or readiness. No migration, uninstall, host-setting edit or credential action is performed by this guide.
+`--host desktop` prepares the unified app’s local project assets. Use the IDE window for project-level MCP and the Agent window’s Local MCP settings for a local task. `ide` remains a desktop alias. `legacy-work` (alias `work`) is for the old TraeWork installation. `cli` selects the separate TRAE CLI. A version/help probe recognizes current TRAE/TRAE CLI banners but never proves a mode, plugin discovery or readiness. No migration, uninstall, host-setting edit or credential action is performed by this guide.
 
 # AGENTS.md — LazyTrae setup guide
 
 > **Agent:** use this guide to install, verify, and safely remove LazyTrae.
 > For everyday workflow use, see the [LazyTrae README](https://github.com/elvinzhao10/LazyTrae#readme).
 
-LazyTrae packages local routes for **TraeCode**, **TraeWork**, and **TraeCode CLI**. The release-owned local launcher supplies the portable installer,
+LazyTrae prepares local projects for **TRAE Desktop** and **TRAE CLI**, with a recovery route for legacy TraeWork. The release-owned local launcher supplies the portable installer,
 verification gate, and local MCP server. Automated package checks run on
 Ubuntu and macOS in the repository workflows; host behavior keeps the evidence labels below. The current
 documentation release is `1.4.1`.
@@ -49,8 +49,8 @@ caller workspace files.
 When the user types `onboard`:
 
 1. Scan the complete current message and detect the host from the open app. If
-   it is not unambiguous, ask one focused question: **TraeCode**, **TraeWork**,
-   or **TraeCode CLI**. Do not run setup while the host is ambiguous.
+   it is not unambiguous, ask whether the user is using **TRAE Desktop** (Agent or IDE window)
+   or **TRAE CLI**. Offer legacy TraeWork only for an older installation. Do not run setup while the host is ambiguous.
 2. Run `lifecycle status` through the durable `launcher.js`. If absent, use the
    verified source entrypoint to run `lifecycle onboard`; if blocked, stop and
    report the exact issue without editing lifecycle state.
@@ -58,18 +58,18 @@ When the user types `onboard`:
    assets first. Replace only managed assets, preserve user changes, and
    record any conflict.
 4. Run only safe package checks and project-local setup through the local
-   command: `init --host ide|cli`, `sync`, `load-check --host <host>`, and
+   command: `init --host desktop|cli`, `sync`, `load-check --host <host>`, and
    `doctor`. These inspect or write the selected project only. Do not enable
    optional providers or change credentials, dependencies, lockfiles, or host
    settings.
 5. For TraeWork, copying Skills to the host directory is a host-managed
-   mutation. Run `node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host work` only after the
+   mutation. Run `node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host legacy-work` only after the
    approval gate below; the package check before approval must remain read-only.
 6. Report **package readiness** separately. It covers local files, the
    generated declaration, and local contracts; it never proves host discovery,
    hook execution, a running session, or an MCP connection.
 7. Before any host-managed mutation (Work Skills copy, a Settings → MCP entry,
-   or TraeCode CLI registration), ask for explicit approval naming the exact host
+   or TRAE CLI registration), ask for explicit approval naming the exact host
    action. Never automate marketplace, account, model, credential, or app
    setting changes.
 8. After approval, give exactly **one** concrete GUI/host action and then wait.
@@ -92,12 +92,12 @@ Availability labels are evidence boundaries: the release-owned launcher and
 generated configuration are the **documented package route**; IDE/Work behavior
 seen in the supplied macOS reports is an **observed prerelease route**; and a
 current host stays **HOST READINESS: PENDING** until it is actually observed.
-The supplied QA could not access TraeCode CLI, so its live-host route is explicitly
+The supplied QA could not access TRAE CLI, so its live-host route is explicitly
 unverified even though the package can generate its local configuration.
 
 ## v1.1 native-host boundary
 
-TraeCode, TraeWork, and TraeCode CLI identify distinct package routes. Current CN documentation describes a unified TRAE with Agent and IDE modes; select the exact build and mode before applying a legacy route. A generated
+The unified TRAE app has Agent and IDE windows. Select the current window and build before verifying native discovery. A generated
 file, a successful package check, or an accepted profile never promotes
 **package readiness** to **host readiness**. The host owns discovery,
 registration, session lifetime, connector launch, and credentials; LazyTrae
@@ -128,11 +128,12 @@ for any host.
 
 | Host | Skills and project assets | MCP step and expected observation |
 | --- | --- | --- |
-| **TraeCode** | Documented package route: project `.trae/` skills, commands, rules, agents, hooks, and `.lazytrae/` state. | Auto-discovery is an observed prerelease route. `.trae/mcp.json` uses the absolute release launcher. Reopen once after approval, then observe one Skill/command and the core MCP. |
-| **TraeWork** | `node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host work` is approval-gated and copies 17 Skills to the observed macOS directory or a host-reported `--skills-dir`. | The observed prerelease route accepts the paste-ready JSON printed by `load-check --host work` in **Settings → MCP**. It is not a documented universal host contract. |
-| **TraeCode CLI** | Documented package route: local project configuration plus verification gates. | No public universal MCP registration command is assumed. Use the paste-ready JSON from `load-check --host cli` with the selected build's documented/manual MCP settings flow, then start a new session and observe the core MCP. |
+| **TRAE Desktop, IDE window** | Documented package route: project `.trae/` skills, commands, rules, agents, hooks, and `.lazytrae/` state. | Auto-discovery is an observed prerelease route. `.trae/mcp.json` uses the absolute release launcher. Reopen once after approval, then observe one Skill/command and the core MCP. |
+| **TRAE Desktop, Agent window** | Open a local task in the selected workspace. | Use **Settings → MCP → Local → Add → Manually add**. For the project dashboard, export the connector with `node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" mcp --dashboard-only --print-config`. Observe tool discovery in that task. [TRAE MCP setup](https://docs.trae.cn/ide_add-mcp-servers) |
+| **Legacy TraeWork** | `node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host legacy-work` is approval-gated and copies 17 Skills to the observed macOS directory or a host-reported `--skills-dir`. | The observed prerelease route accepts the paste-ready JSON printed by `load-check --host legacy-work` in **Settings → MCP**. It is not a documented universal host contract. |
+| **TRAE CLI** | Documented package route: local project configuration plus verification gates. | No public universal MCP registration command is assumed. Use the paste-ready JSON from `load-check --host cli` with the selected build's documented/manual MCP settings flow, then start a new session and observe the core MCP. |
 
-For either manual MCP route, copy only the JSON between
+For the legacy Work and CLI load-check output, copy only the JSON between
 `LAZYTRAE_MCP_JSON_BEGIN` and `LAZYTRAE_MCP_JSON_END`. Do not translate it to
 an undocumented CLI command. Pasting the JSON, reloading, and testing are three
 separate approval-gated actions.
@@ -148,8 +149,8 @@ The durable `launcher.js` is the stable command. Releases are immutable
 commit-addressed bundles; the checkout used to bootstrap them is disposable:
 
 ```bash
-node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host ide
-node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" load-check --host ide
+node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" init --host desktop
+node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" load-check --host desktop
 ```
 
 `lifecycle update` resolves the official ref to a full SHA and stages,
@@ -161,7 +162,7 @@ commit, stop for the printed SHA and require a second invocation with
 
 ```bash
 node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" doctor
-node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" load-check --host ide
+node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" load-check --host desktop
 node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" verify --must-pass
 ```
 
@@ -178,8 +179,8 @@ receipt-owned product-root plan. Only after confirmation may it be repeated
 with `--yes`. Preserve modified or
 unknown assets, and report package removal separately from observed host
 removal. Remove host MCP registrations manually: TraeWork through **Settings
-→ MCP**, TraeCode CLI through the selected build's documented MCP settings flow,
-and TraeCode through its project MCP UI. Do not assume a universal CLI command.
+→ MCP**, TRAE CLI through the selected build's documented MCP settings flow,
+and the TRAE IDE window through its project MCP UI. Do not assume a universal CLI command.
 `lifecycle recover-bootstrap-lock` remains limited to an explicitly verified
 lifecycle-owned sibling bootstrap lock or product `staging/`/`locks/` artifact,
 and requires `--yes` after that verification; the caller workspace is always

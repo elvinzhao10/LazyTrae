@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { classifyAdaptiveDecision } = require('../src/lib/adaptive-decision');
+const { mapAdaptiveDecisionToSurfaces } = require('../src/lib/adaptive-mapping');
 
 const FIXTURE_DIR = path.join(__dirname, '..', 'contracts', 'fixtures', 'v103');
 
@@ -34,13 +35,24 @@ test('W4.4 each selected fixture responsibility has one explicit owner record', 
   }
 });
 
-test('W4.4 independent workstreams select orchestration without duplicate implementers', () => {
-  const decision = classifyAdaptiveDecision('Coordinate independent parser and renderer work.', {
-    independent_workstreams: [{ id: 'parser' }, { id: 'renderer' }],
-  });
+test('W4.4 routine independent deliverables select orchestration with standard verification', () => {
+  const request = 'Create two short internal summaries for facilities and inventory.';
+  const context = { independent_workstreams: ['facilities', 'inventory'], scope: 'bounded' };
+  const decision = classifyAdaptiveDecision(request, context);
   assert.equal(decision.mode, 'orchestrated');
   assert.equal(decision.responsibilities.filter((item) => item === 'implementation').length, 1);
-  assert.equal(decision.ownership.filter((entry) => entry.ownerClass === 'independent-reviewer').length > 0, true);
+  assert.equal(decision.verification_level, 'standard');
+  assert.equal(decision.snapshot.risk, 'standard');
+  assert.equal(decision.stages.includes('review'), false);
+  assert.equal(decision.ownership.find(entry => entry.stage === 'verify').ownerClass, 'implementation-owner');
+  assert.deepEqual(mapAdaptiveDecisionToSurfaces(decision).workflow_surfaces, ['lazy-ulw-plan', 'lazy-start-work']);
+
+  const explicit = classifyAdaptiveDecision('Use lazy-review-work.', context);
+  const highRisk = classifyAdaptiveDecision(request, { ...context, current_risk: 'high' });
+  for (const reviewed of [explicit, highRisk]) {
+    assert.equal(reviewed.verification_level, 'independent');
+    assert.equal(mapAdaptiveDecisionToSurfaces(reviewed).workflow_surfaces.includes('lazy-reviewer'), true);
+  }
 });
 
 test('W4.4 reviewers are distinct from the implementation owner', () => {

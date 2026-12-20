@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "owner": "lazytrae-cli-hooks",
+  "roots": [
+    { "source": "templates/cli-hooks", "destination": ".trae/cli", "default_format": "text", "format_by_extension": { ".json": "json" } }
+  ]
+}

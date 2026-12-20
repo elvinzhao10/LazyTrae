@@ -1,10 +1,10 @@
 # lazytrae-ai
 
-The current package version is v1.4.1; fresh-session native-host activation remains pending. Current CN documentation describes unified TRAE with Agent and IDE modes; the package retains version-specific adapters. The source repository audit is `docs/reference/platform-status-2026-10-27.md`.
+The current package version is v2.0.0; TRAE remains compatibility-only until fresh-session hosted authorization and native-host activation can be observed. Current CN documentation describes unified TRAE with Agent and IDE modes; the package retains version-specific adapters. The source repository audit is `docs/reference/platform-status-2026-10-27.md`.
 
 LazyTrae CLI — Trae-native workflow installer and runtime.
 
-This v1.4.1 package keeps automatic selection native and host handling
+The 2.0.0 package keeps automatic selection native and host handling
 advisory: a complete current task/loop/session identity may form a bounded
 context capsule, but `presented-to-host` remains `not-observed` until a real
 Trae session is observed. Init and sync preflight managed conflicts and retain
@@ -36,13 +36,19 @@ observation.
 
 ## Commands
 
+For one-shot TRAE CLI 2.0 tasks, `traecli-exec` accepts `--ephemeral` to
+skip saving the native session and `--output-schema <file>` to constrain
+the final response. Use `--check` to confirm the selected binary supports
+the requested options. The prompt and native JSONL still flow through
+stdin and stdout.
+
 ```bash
 # Keep both paths absolute; this array prevents PATH/global command lookup.
 LOCAL_LAZYTRAE=(node "<install-root>/LazyTrae/launcher.js" --root "<project-root>")
 
 # Project-local package commands.
-"${LOCAL_LAZYTRAE[@]}" init --host ide
-"${LOCAL_LAZYTRAE[@]}" load-check --host ide
+"${LOCAL_LAZYTRAE[@]}" init --host desktop
+"${LOCAL_LAZYTRAE[@]}" load-check --host desktop
 "${LOCAL_LAZYTRAE[@]}" doctor
 "${LOCAL_LAZYTRAE[@]}" sync
 "${LOCAL_LAZYTRAE[@]}" verify --must-pass
@@ -161,7 +167,7 @@ Context7 and `grep_app` are disabled by default. `lazytrae tooling enable contex
 
 For installation, open or link the durable release selected by `lifecycle status` in the selected Trae host. Give the agent
 `https://github.com/elvinzhao10/LazyTrae`, and type `onboard`. The setup guide
-asks for TraeCode, TraeWork, or TraeCode CLI and uses the stable durable
+asks whether you are using TRAE Desktop (Agent or IDE window), TRAE CLI, or an older TraeWork installation, and uses the stable durable
 launcher, never PATH/global lookup:
 
 ```text
@@ -170,7 +176,7 @@ node "<install-root>/LazyTrae/launcher.js" --root "<project-root>" <command>
 
 It runs only safe package checks and project-local setup first. **Package
 readiness** is reported separately from **host readiness**. Before a TraeWork
-Skills copy, Settings → MCP connector, or TraeCode CLI registration, ask for
+Skills copy, Settings → MCP connector, or TRAE CLI registration, ask for
 approval. Then give one exact host action and wait; after the user responds,
 inspect the app with Computer Use. A reload/new session is a separate action.
 Verify one real Skill/command and the expected `lazytrae` core MCP connection;
@@ -184,8 +190,15 @@ remains **HOST READINESS: PENDING** until observed. For Work, run `load-check
 `LAZYTRAE_MCP_JSON_BEGIN` and `LAZYTRAE_MCP_JSON_END`. After approval, paste
 it into Work's **Settings → MCP** or the selected CLI build's
 documented/manual MCP settings flow. No public universal MCP registration
-command is assumed. The supplied QA could not access TraeCode CLI, so its live-host
+command is assumed. The supplied QA could not access TRAE CLI, so its live-host
 route remains explicitly unverified.
+
+For the unified app, use `init --host desktop`. Verify project-level
+MCP in the IDE window. In the Agent window, use **Settings → MCP → Local
+→ Add → Manually add** for the project-bound dashboard connector. Export
+it using the release launcher with `mcp --dashboard-only --print-config`.
+Use `--host legacy-work` only with the older TraeWork app.
+[TRAE MCP configuration](https://docs.trae.cn/ide_add-mcp-servers)
 
 ## Compact execution evidence
 
@@ -256,7 +269,7 @@ remove it through the package manager that installed it.
 | `.trae/commands/*.md` | 9 slash command definitions |
 | `.trae/agents/*.md` | 11 custom agent role definitions |
 | `.trae/hooks.json` | Five configured events referencing eight hook scripts |
-| `.trae/mcp.json` | 8 MCP declarations; one executable core server and seven disabled placeholders. The `lazytrae` declaration exposes 17 tools when connected. |
+| `.trae/mcp.json` | One executable core MCP declaration by default. The `lazytrae` declaration exposes 18 tools when connected. Optional providers require explicit selection. |
 | `.lazytrae/config.json` | LazyTrae configuration |
 | `.lazytrae/state/` | Durable runtime state (boulder, active-loop, sessions) |
 | `.lazytrae/schemas/` | JSON schemas for state validation |

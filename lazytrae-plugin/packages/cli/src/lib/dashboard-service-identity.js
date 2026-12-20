@@ -4,22 +4,38 @@ const { createHmac } = require('node:crypto');
 const { readFile, realpath, open, unlink, lstat } = require('node:fs/promises');
 const { join } = require('node:path');
 const { request } = require('node:http');
+const { promisify } = require('node:util');
 const { hash, privateRead, DashboardError: ServiceError } = require('./dashboard-files');
 const { equal, secret } = require('./dashboard-service-auth');
 const stableJSON = JSON.stringify;
+const inspect = promisify(execFile);
+const inspectionLimits = { timeout: 2000, maxBuffer: 4096 };
 
 async function started(pid) {
   if (!Number.isSafeInteger(pid) || pid < 2) throw new ServiceError('INVALID_PID');
-  return new Promise((resolve, reject) => {
-    execFile('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 2000, maxBuffer: 4096 }, (error, stdout) => {
-      if (error && error.code !== 1) reject(new ServiceError('IDENTITY_INSPECTION_FAILED', 409));
-      else resolve(stdout.trim() || null);
-    });
-  });
+  const mac = process.platform === 'darwin';
+  const limits = mac ? { ...inspectionLimits, env: { ...process.env, LC_ALL: 'C' } } : inspectionLimits;
+  try {
+    const { stdout } = await inspect('/bin/ps', ['-p', String(pid), '-o', 'lstart='], limits);
+    return stdout.trim() || null;
+  } catch (error) {
+    if (error.code === 1) return null;
+    if (!mac || !['EPERM', 'EACCES'].includes(error.code)) {
+      throw new ServiceError('IDENTITY_INSPECTION_FAILED', 409);
+    }
+    try {
+      const script = join(__dirname, 'dashboard-service-process-start.rb');
+      const { stdout } = await inspect('/usr/bin/ruby', ['--disable=gems,rubyopt', script, String(pid)],
+        { ...limits, env: { ...limits.env, RUBYLIB: '' } });
+      return stdout.trim() || null;
+    } catch {
+      throw new ServiceError('IDENTITY_INSPECTION_FAILED', 409);
+    }
+  }
 }
 async function executableIdentity() {
   const executable = await realpath(process.execPath);
-  const names = ['dashboard-service.js', 'dashboard-service-lifecycle.js', 'dashboard-service-identity.js', 'dashboard-service-http.js', 'dashboard-service-auth.js', 'dashboard-files.js', 'dashboard-state.js', 'dashboard-snapshot.js', 'dashboard-proof.js'];
+  const names = ['dashboard-service.js', 'dashboard-service-lifecycle.js', 'dashboard-service-identity.js', 'dashboard-service-process-start.rb', 'dashboard-service-http.js', 'dashboard-service-auth.js', 'dashboard-files.js', 'dashboard-state.js', 'dashboard-snapshot.js', 'dashboard-proof.js'];
   const contents = await Promise.all(names.map(name => readFile(join(__dirname, name))));
   return { executable, executable_sha256: hash(await readFile(executable)), service_sha256: hash(Buffer.concat(contents)) };
 }
@@ -40,10 +56,22 @@ async function readReceipt(options) {
   try { receipt = JSON.parse(raw); } catch { throw new ServiceError('INVALID_RECEIPT', 409); }
   const credential = (await privateRead(options.directory, 'credential')).toString();
   if (!receipt || !equal(receipt.signature, sign(credential, receipt.identity))) throw new ServiceError('FORGED_RECEIPT', 409);
-  const identity = receipt.identity; const expected = await executableIdentity();
+  const identity = receipt.identity;
   if (identity.projectRoot !== options.projectRoot || identity.projectId !== options.projectId || identity.runId !== options.runId ||
     !Number.isSafeInteger(identity.port) || identity.port < 1 || identity.port > 65535 || !/^[a-f0-9]{64}$/.test(identity.instance) ||
-    Object.entries(expected).some(([key, value]) => identity[key] !== value) || await started(identity.pid) !== identity.started) throw new ServiceError('IDENTITY_MISMATCH', 409);
+    typeof identity.started !== 'string' || !identity.started) throw new ServiceError('IDENTITY_MISMATCH', 409);
+  const actualStart = await started(identity.pid);
+  if (actualStart === null) {
+    try {
+      process.kill(identity.pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return { identity, credential, absent: true };
+      throw new ServiceError('IDENTITY_INSPECTION_FAILED', 409);
+    }
+  }
+  if (actualStart !== identity.started) throw new ServiceError('IDENTITY_MISMATCH', 409);
+  const expected = await executableIdentity();
+  if (Object.entries(expected).some(([key, value]) => identity[key] !== value)) throw new ServiceError('IDENTITY_MISMATCH', 409);
   return { identity, credential };
 }
 async function challenge(receipt, action = 'challenge') {

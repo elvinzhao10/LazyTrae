@@ -7,6 +7,8 @@ const { assertSafeRepoWritePath } = require('../lib/path-boundary');
 const CATEGORIES = ['quick', 'deep', 'ultrabrain', 'visual-engineering', 'writing', 'review'];
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;

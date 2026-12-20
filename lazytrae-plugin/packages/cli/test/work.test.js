@@ -179,18 +179,18 @@ test('init validates host before mutation and uses a custom TraeWork skills dire
   try {
     const invalidHost = runCli(['init', '--host', 'unsupported'], { cwd: fixture });
     assert.equal(invalidHost.status, 1);
-    assert.match(invalidHost.stderr, /--host must be ide, work, or cli/);
+    assert.match(invalidHost.stderr, /--host must be desktop, cli, or legacy-work/);
     assert.equal(fs.existsSync(path.join(fixture, '.trae')), false);
 
     const initialized = runCli(['init', '--host', 'work', '--skills-dir', skillsDir], { cwd: fixture });
     assert.equal(initialized.status, 0, initialized.stderr);
-    assert.match(initialized.stdout, /17 installed, 0 updated, 0 already current/);
-    assert.match(initialized.stdout, /PASS global TraeWork skills: 17\/17 current/);
+    assert.match(initialized.stdout, /18 installed, 0 updated, 0 already current/);
+    assert.match(initialized.stdout, /PASS global TraeWork skills: 18\/18 current/);
     assert.equal(fs.existsSync(path.join(skillsDir, 'lazy-coding-agent-sessions', 'SKILL.md')), true);
 
     const directCheck = runCli(['load-check', '--host', 'work', '--skills-dir', skillsDir], { cwd: fixture });
     assert.equal(directCheck.status, 0, directCheck.stderr);
-    assert.match(directCheck.stdout, /PASS global TraeWork skills: 17\/17 current/);
+    assert.match(directCheck.stdout, /PASS global TraeWork skills: 18\/18 current/);
   } finally {
     fs.rmSync(fixture, { recursive: true, force: true });
     fs.rmSync(skillsDir, { recursive: true, force: true });
@@ -386,7 +386,7 @@ test('Work rollback preserves a replacement inode with identical promoted bytes 
     // When: rollback evaluates ownership and the installation is retried.
     assert.notDeepEqual(replacementIdentity, promotedIdentity);
 
-    // Then: caller identity and content survive, cleanup completes, and retry reaches 17/17.
+    // Then: caller identity and content survive, cleanup completes, and retry reaches 18/18.
     const preserved = fs.lstatSync(firstPath);
     assert.deepEqual({ dev: preserved.dev, ino: preserved.ino }, replacementIdentity);
     assert.ok(failure);

@@ -9,6 +9,8 @@ const { hasProjectAssetReceipt, uninstallProjectAssets } = require('../lib/proje
 const { CURRENT_VERSION } = require('../lib/version');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;

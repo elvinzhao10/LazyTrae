@@ -104,7 +104,15 @@ test('verified IDE generation preserves user configuration and emits both Skill 
   ));
   assert.equal(projectHooks.userKey, 'project');
   assert.equal(projectHooks.hooks.UserEvent[0].command, 'user');
-  assert.equal(projectHooks.hooks.Notification[0].command.includes('notification.sh'), true);
+  assert.equal(projectHooks.version, 1);
+  assert.deepEqual(projectHooks.hooks.Notification, [{ hooks: [{
+    type: 'command', command: 'bash "./.trae/hooks/notification.sh"', timeout: 10,
+  }] }]);
+  assert.equal(projectHooks.hooks.SessionStart[0].hooks[0].command, 'bash "./.trae/hooks/session-start.sh"');
+  assert.equal(global.version, 1);
+  const check = run(project, ['load-check', '--host', 'ide']);
+  assert.equal(check.status, 0, check.stderr || check.stdout);
+  assert.match(check.stdout, /PASS hooks.json event mappings: 6\/6/);
   assert.equal(global.userKey, 'global');
   assert.equal(global.hooks.GlobalEvent[0].command, 'global');
   assert.equal(mcp.userKey, 'mcp');

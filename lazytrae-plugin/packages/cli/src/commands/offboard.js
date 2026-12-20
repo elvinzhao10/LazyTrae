@@ -3,9 +3,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { uninstallCandidate } = require('../lib/traecli-candidate');
+const { HOST_OPTIONS, hostLabel, readHost } = require('../lib/host-route');
 const { routeFor } = require('../lib/host-adapter-lifecycle');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let current = process.cwd();
   while (true) {
     if (fs.existsSync(path.join(current, '.git'))) return current;
@@ -17,23 +20,25 @@ function detectRepoRoot() {
 
 function run(args) {
   if (args.includes('--help') || args.includes('-h')) {
-    console.log('Usage: lazytrae offboard --host ide|work|cli --yes [--skills-dir <absolute-path>]');
+    console.log(`Usage: lazytrae offboard --host ${HOST_OPTIONS} --yes [--skills-dir <absolute-path>]`);
     return 0;
   }
   const hostIndex = args.indexOf('--host');
-  const host = hostIndex === -1 ? null : args[hostIndex + 1];
-  if (!['ide', 'work', 'cli'].includes(host)) throw new Error('--host must be ide, work, or cli');
+  if (hostIndex === -1) throw new Error('--host is required for offboard');
+  const host = readHost(args);
   routeFor(host);
   if (!args.includes('--yes') && !args.includes('-y')) {
-    console.log(`Offboard plan: remove exact receipt-owned ${host} outputs; preserve modified and unknown files. Re-run with --yes.`);
+    console.log(`Offboard plan for ${hostLabel(host)}: remove receipt-owned outputs and preserve modified and unknown files. Re-run with --yes.`);
     return 0;
   }
   if (host === 'cli') {
     const repoRoot = detectRepoRoot();
     const receipt = path.join(repoRoot, '.traecli', 'candidate-receipt.v1.json');
+    const hooks = require('../lib/traecli-hooks').removeCliHooks(repoRoot);
+    console.log(`TRAE CLI hook assets: ${hooks.removed.length} removed, ${hooks.preserved.length} preserved.`);
     if (!fs.existsSync(receipt)) {
       console.log('TraeCode CLI candidate outputs: 0 removed, 0 preserved.');
-      return 0;
+      return hooks.preserved.length ? 1 : 0;
     }
     const result = uninstallCandidate(repoRoot);
     if (result.preserved.length === 0) {
@@ -43,7 +48,7 @@ function run(args) {
       }
     }
     console.log(`TraeCode CLI candidate outputs: ${result.removed.length} removed, ${result.preserved.length} preserved.`);
-    return result.preserved.length > 0 ? 1 : 0;
+    return result.preserved.length || hooks.preserved.length ? 1 : 0;
   }
   if (host === 'work') {
     const work = require('./work');

@@ -25,7 +25,7 @@ const STATUS_SURFACE = 'completion-status';
 // - direct: user edits directly; no workflow surface.
 // - assisted: single-task delegation via lazy-start-work.
 // - planned: lazy-ulw-plan, then lazy-start-work.
-// - orchestrated: lazy-ulw-plan + lazy-start-work + lazy-reviewer.
+// - orchestrated: lazy-ulw-plan + lazy-start-work, with lazy-reviewer for independent verification.
 // - long-horizon: lazy-ulw-plan + lazy-start-work + lazy-ulw-loop.
 const MODE_SURFACES = Object.freeze({
   direct: Object.freeze({
@@ -127,11 +127,12 @@ function isVerifiedTemplateAsset(repoRoot, relativePath) {
   }
 }
 
-function qualifyInstalledHost(repoRoot) {
+function qualifyInstalledHost(repoRoot, { includeCollaboration = false } = {}) {
   if (typeof repoRoot !== 'string' || repoRoot.length === 0) {
     return { qualification: 'unverified', workflowSurfaces: [] };
   }
   const workflows = [...new Set(Object.values(MODE_SURFACES).flatMap((entry) => entry.workflows))];
+  if (includeCollaboration) workflows.push('lazy-collaborate');
   const verifiedWorkflows = workflows.filter((name) => isVerifiedTemplateAsset(
     repoRoot, path.join('skills', name, 'SKILL.md'),
   ));
@@ -160,10 +161,17 @@ function mapAdaptiveDecisionToSurfaces(decision, options = {}) {
   const contract = loadAdaptiveContract();
   const authorityMatrix = contract.authority_matrix || {};
   const modeConfig = MODE_SURFACES[decision.mode];
-  const host = qualifyInstalledHost(options.repoRoot);
-  const selectedWorkflows = host.qualification === 'unverified'
-    ? [...modeConfig.workflows]
-    : modeConfig.workflows.filter((name) => host.workflowSurfaces.includes(name));
+  let host;
+  try {
+    host = qualifyInstalledHost(options.repoRoot, { includeCollaboration: decision.explicitWorkflow === 'lazy-collaborate' });
+  } catch (error) {
+    if (!options.onQualificationError) throw error;
+    options.onQualificationError(error);
+    host = { qualification: 'degraded', workflowSurfaces: [] };
+  }
+  const selectedWorkflows = modeConfig.workflows.filter(name =>
+    (decision.verification_level !== 'standard' || name !== 'lazy-reviewer')
+    && (host.qualification === 'unverified' || host.workflowSurfaces.includes(name)));
   return {
     workflow_surfaces: selectedWorkflows,
     responsibility_owners: { ...authorityMatrix },

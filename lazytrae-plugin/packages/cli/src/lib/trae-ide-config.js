@@ -39,21 +39,17 @@ function readReceipt(repoRoot) {
 
 function hookConfiguration(templatePath) {
   const template = JSON.parse(fs.readFileSync(templatePath, 'utf8'));
-  return {
-    ...template,
-    hooks: {
-      ...template.hooks,
-      Notification: [{
-        type: 'command',
-        command: 'bash "${PROJECT_DIR}/.trae/hooks/notification.sh"',
-        timeout: 10,
-      }],
-    },
-    lazytrae: {
-      ...template.lazytrae,
-      notification: 'Advisory status ingestion only; never completion authority.',
-    },
+  const legacyCommands = {
+    ...template.hooks,
+    Notification: [{ type: 'command', command: 'bash "./.trae/hooks/notification.sh"', timeout: 10 }],
   };
+  const hooks = Object.fromEntries(EVENTS.map(event => [event, [{
+    hooks: legacyCommands[event].map(entry => ({
+      ...entry,
+      command: entry.command.replace('${PROJECT_DIR}/', './'),
+    })),
+  }]]));
+  return { version: 1, hooks };
 }
 
 function targetFor(repoRoot, targetPath, label) {

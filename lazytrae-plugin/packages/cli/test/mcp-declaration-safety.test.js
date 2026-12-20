@@ -4,9 +4,21 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { updateMcpDeclaration } = require('../src/lib/mcp-declaration');
+const { removeManagedEntries } = require('../src/lib/mcp-json-edit');
 const { runCli } = require('./test-helpers');
 
 const TEMPLATE_PATH = path.resolve(__dirname, '..', 'templates', 'mcp.json');
+
+test('removal preserves the bytes of retained entries and rejects an ambiguous key', () => {
+  const retained = '"caller" : { "command" : "node", "args" : ["script with spaces"] }';
+  const json = `{ "mcpServers": { "first": {},\r\n  ${retained},\r\n  "middle": {}, "last": {} }, "other": true }`;
+  const result = removeManagedEntries(json, ['first', 'middle', 'last']);
+  assert.ok(result.includes(retained));
+  assert.deepEqual(JSON.parse(result), { mcpServers: { caller: { command: 'node', args: ['script with spaces'] } }, other: true });
+  assert.equal(removeManagedEntries(result, ['first', 'middle', 'last']), result);
+  assert.deepEqual(JSON.parse(removeManagedEntries('{"mcpServers":{"only":{}}}', ['only'])), { mcpServers: {} });
+  assert.throws(() => removeManagedEntries('{"mcpServers":{"same":{},"same":{}}}', ['same']), /Duplicate same/);
+});
 
 function makeProject(prefix) {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), prefix));

@@ -1,61 +1,25 @@
 # LazyTrae Project Rules
 
-> These rules are injected into agent context by Trae at session start.
-> See `AGENTS.md` for the full project constitution.
+Read applicable repository instructions and the source material needed for the task.
+Choose direct work, planning, or collaboration by uncertainty, risk, dependencies,
+and acceptance requirements. Clear, reversible work can proceed directly.
+Use the planning workflow when requested or when unresolved design choices need
+agreement. Follow the approved plan, required approvals, and selected review gates.
 
-## Core Operating Rules
+Batch independent work with distinct ownership and verifiable outputs. Keep
+dependent or overlapping changes in order. Use `lazy-collaborate` for larger
+splits and peer handoffs. TRAE Desktop's built-in Agent can dispatch subagents
+with independent context. Use the tools surfaced by the current session and
+keep the lead responsible for dependency handoffs and integration.
 
-### Inspect Before Editing
-- Read the current project's `AGENTS.md`, README, relevant source, and tests before editing.
-- Use the installed LazyTrae skills and commands as the workflow source of truth.
-- If external parity material is available, treat it as reference evidence, not as a required local directory.
+Verify each outcome with the cheapest faithful check. Reuse current evidence
+while its inputs, artifact and scope match. Recheck changed dependencies and
+expand verification for new risk, failures, or required milestones. Record
+unresolved issues and close resources opened for testing.
 
-### Plan Before Multi-File Changes
-- For ambiguous or multi-file work, use `/lazy-ulw-plan` before changing product files.
-- Store active plans in `.lazytrae/plans/`; keep loop state in `.lazytrae/loop/`.
-- Keep LazyTrae configuration, state, and evidence in `.lazytrae/`.
+When a workflow uses persistent state, keep plans in `.lazytrae/plans/`, loop
+state in `.lazytrae/state/`, and evidence in `.lazytrae/evidence/`. Update project
+documentation when the accepted change makes it stale.
 
-### Preserve LazyTrae Semantics
-- Keep command names (`init-deep`, `ulw-plan`, `start-work`, `ulw-loop`) where they communicate parity.
-- Preserve workflow phases: Explore -> Plan -> Implement -> Verify -> Manually QA.
-- Preserve the five evidence gates: plan reread, automated verification, manual-QA, adversarial QA, cleanup.
-- Document any deviation from LazyTrae semantics.
-
-### Execute One Checklist Item at a Time
-- During `start-work`, execute one plan checkbox at a time.
-- Never batch multiple tasks in a single step.
-- Reconcile every plan step: completed, blocked (reason), or removed (reason).
-
-### Verification Evidence Required
-- Completion is invalid without evidence.
-- Evidence includes: commands run, outputs, exit status, changed files, manual checks, reviewer findings.
-- Never claim parity without evidence.
-
-### Reviewer/Oracle Review Required
-- Long-horizon completion requires reviewer/Oracle pass.
-- Reviewer should be read-only by default.
-- A child agent saying "done" does not close the work.
-
-### Update Memory After Changes
-- Update the project's local instructions or documentation only when the accepted change makes them stale.
-- Preserve evidence in `.lazytrae/evidence/` and runtime state in `.lazytrae/state/` when the workflow uses them.
-
-## Git Workflow
-
-- Use conventional commits.
-- Keep commits atomic.
-- Stage only the files you changed.
-- No `git add -A` or `git add .`.
-- No `git commit --no-verify`.
-- No force pushes.
-
-## Version Numbering
-
-Use semantic versioning. Stable releases use `v1.x` and later tags.
-
-## Key References
-
-- Project instructions: `AGENTS.md`
-- Trae integration: `.trae/`
-- LazyTrae configuration and evidence: `.lazytrae/`
-- Plans and loop state: `.lazytrae/plans/` and `.lazytrae/loop/`
+If asked to commit, use atomic Conventional Commits, stage only owned changes,
+and retain hooks. Use semantic versioning for releases.

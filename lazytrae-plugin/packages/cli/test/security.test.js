@@ -123,6 +123,24 @@ test('session-start reports populated and empty state and tolerates malformed st
   assert.match(missing.stdout, /Active plan: \(none\)/);
 });
 
+test('idle session start leaves the installed session record byte-identical', (t) => {
+  const fixture = makeFixture('lazytrae-idle-session-');
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const state = path.join(fixture, '.lazytrae', 'state', 'sessions.json');
+  const session = JSON.parse(fs.readFileSync(state, 'utf8'));
+  session.compaction_state.post_compact_recovery_needed = false;
+  const original = JSON.stringify(session);
+  fs.writeFileSync(state, original);
+  const identity = fs.statSync(state).ino;
+  const hook = path.join(fixture, '.trae', 'hooks', 'session-start.sh');
+  const result = spawnSync('bash', [hook], { cwd: fixture, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Session started/);
+  assert.doesNotMatch(result.stdout, /Post-compact recovery needed/);
+  assert.equal(fs.statSync(state).ino, identity);
+  assert.equal(fs.readFileSync(state, 'utf8'), original);
+});
+
 test('run command never executes a PATH-spoofed open-source trae-agent', (t) => {
   const fixture = makeGitFixture('lazytrae-run-prompt-injection-');
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-fake-bin-'));

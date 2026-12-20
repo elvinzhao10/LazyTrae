@@ -34,6 +34,7 @@ const commands = {
   'host-probe': () => require('./commands/host-probe').run,
   'host-capabilities': () => require('./commands/host-capabilities').run,
   'traecli-candidate': () => require('./commands/traecli-candidate').run,
+  'traecli-exec': () => require('./commands/traecli-exec').run,
   lifecycle: () => require('./commands/lifecycle').run,
 };
 
@@ -72,10 +73,10 @@ Commands:
   hook        Dispatch a LazyTrae hook event
   mcp         Start the LazyTrae MCP server (stdio JSON-RPC)
   loop        Long-horizon execution loop status and control
-  run         Present explicit model routing for the supported TraeCode route
+  run         Present explicit model routing for the TRAE IDE window
   model-route Recommend host-scoped model guidance without changing a host
   team        Team mode / parallel-work coordination
-  work        Install or inspect global TraeWork skills
+  work        Install or inspect global Skills for legacy TraeWork
   tooling     Manage a package-owned local tooling root
   setup       Inspect provider setup without consuming credentials
   providers   Inspect, configure, or safely test providers
@@ -86,7 +87,9 @@ Commands:
   host-capabilities
               Report fingerprint-bound host capability evidence
   traecli-candidate
-              Generate inert TraeCode CLI assets or invoke a probe-proven structured runner
+              Generate inert TRAE CLI assets or invoke a probe-proven structured runner
+  traecli-exec
+              Run a stdin prompt through TRAE CLI 2.0 and stream native JSONL
   lifecycle   Manage the durable verified package bundle
 
 Aliases: i, d, s, rm, v, h, l, r, t
@@ -103,12 +106,6 @@ function main() {
   if (!resolved || resolved === '--help' || resolved === '-h') {
     printUsage();
     process.exit(0);
-  }
-
-  // mcp is a special command — it starts a server, not a CLI action
-  if (resolved === 'mcp') {
-    commands.mcp()([]);
-    return;
   }
 
   if (!commands[resolved]) {

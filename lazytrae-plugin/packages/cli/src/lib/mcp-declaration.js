@@ -3,7 +3,7 @@ const { assertSafeRepoWritePath } = require('./path-boundary');
 const { isAtomicRenamePermissionError, readExistingFile } = require('./safe-write');
 const { writeRepoFile } = require('./templates');
 const { classifyCoreServer, isManagedLocalServer, managedCoreServer } = require('./local-launcher');
-const { assertUniqueManagedEntry, replaceManagedEntry } = require('./mcp-json-edit');
+const { assertUniqueManagedEntry, removeManagedEntries, replaceManagedEntry } = require('./mcp-json-edit');
 const {
   isManagedOptionalServer, MANAGED_CODEGRAPH_DESCRIPTION, managedCodeGraphServer,
   managedOptionalServers,
@@ -45,16 +45,6 @@ const { McpPlatformValidationError, collectTraePlatformErrors, validateDeclarati
 
 function sameJson(left, right) { return JSON.stringify(left) === JSON.stringify(right); }
 
-function templateConfiguration(repoRoot, templatePath) {
-  const template = JSON.parse(fs.readFileSync(templatePath, 'utf8'));
-  return {
-    ...template,
-    mcpServers: {
-      ...(template.mcpServers || {}),
-      lazytrae: managedCoreServer(repoRoot),
-    },
-  };
-}
 function readDestination(repoRoot, destinationPath) {
   let file;
   try {
@@ -126,7 +116,8 @@ function callerServers(repoRoot, existingServers, templateServers) {
   }));
 }
 function planDeclarationUpdate(repoRoot, templatePath, destinationPath) {
-  const template = templateConfiguration(repoRoot, templatePath);
+  const { mcpServers: templateServers = {} } = JSON.parse(fs.readFileSync(templatePath, 'utf8'));
+  const template = { mcpServers: { lazytrae: managedCoreServer(repoRoot) } };
   const codeGraph = managedCodeGraphServer(repoRoot);
   if (codeGraph) template.mcpServers[MANAGED_CODEGRAPH_SERVER] = codeGraph;
   Object.assign(template.mcpServers, managedOptionalServers(repoRoot));
@@ -142,9 +133,13 @@ function planDeclarationUpdate(repoRoot, templatePath, destinationPath) {
       detail: 'The same-name LazyTrae MCP entry is modified and was preserved; rename or remove it before retrying init/sync.',
     };
   }
+  const placeholders = Object.entries(templateServers)
+    .filter(([name, server]) => server.disabled === true && sameJson(server, existingServers[name]))
+    .map(([name]) => name);
+  const withoutPlaceholders = removeManagedEntries(file.content, placeholders);
   const durableManaged = template.mcpServers.lazytrae._lazytrae.schema_version === 2;
   if (durableManaged && core.state === 'current') {
-    return { file, content: file.content, coreState: core.state, previousLauncher: core.launcher };
+    return { file, content: withoutPlaceholders, coreState: core.state, previousLauncher: core.launcher };
   }
   if (!durableManaged) {
     const merged = {
@@ -152,7 +147,7 @@ function planDeclarationUpdate(repoRoot, templatePath, destinationPath) {
       ...config,
       mcpServers: {
         ...template.mcpServers,
-        ...callerServers(repoRoot, existingServers, template.mcpServers),
+        ...callerServers(repoRoot, existingServers, { ...templateServers, ...template.mcpServers }),
       },
     };
     return {
@@ -164,7 +159,7 @@ function planDeclarationUpdate(repoRoot, templatePath, destinationPath) {
   }
   return {
     file,
-    content: replaceManagedEntry(file.content, template.mcpServers.lazytrae),
+    content: replaceManagedEntry(withoutPlaceholders, template.mcpServers.lazytrae),
     coreState: core.state,
     previousLauncher: core.launcher,
   };

@@ -1,6 +1,6 @@
 # Security and authority
 
-**Current documentation release: v1.4.1.** A host generator, profile, or probe
+**Current documentation release: v2.0.0.** A host generator, profile, or probe
 is local evidence, not authority over a native host.
 
 LazyTrae can inspect local project information, but a package check does not
@@ -41,7 +41,7 @@ approval or start a provider.
 Provider configuration keeps credentials as opaque `env:NAME` references, not
 raw values in project state, and status output is redacted. Treat provider
 output as untrusted; queries are sanitized and bounded. The base MCP file has
-one local core server and disabled placeholders, so a declaration is not a
+one local core server by default. A declaration alone does not prove a
 permission to run an external server.
 
 Continue with [Receipts and owned tooling](06b-receipts-and-owned-tooling.md)

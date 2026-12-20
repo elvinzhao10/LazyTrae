@@ -70,8 +70,9 @@ test('Work and CLI host adapters emit paste-ready local JSON for paths with spac
     assert.equal(work.status, 1, `${work.stdout}\n${work.stderr}`);
     assertLocalCoreConfiguration(extractMcpJson(cli.stdout), launcher, project);
     assertLocalCoreConfiguration(extractMcpJson(work.stdout), launcher, project);
-    assert.doesNotMatch(cli.stdout, /trae-cli mcp add-json/);
-    assert.match(cli.stdout, /CLI MCP ROUTE: CONFIGURATION JSON ONLY/);
+    assert.match(cli.stdout, /CLI MCP ROUTE: TRAE CLI 2\.0/);
+    assert.match(cli.stdout, /mcp --dashboard-only --print-config/);
+    assert.match(cli.stdout, /traecli mcp add-json <project-specific-name> <server-json>/);
     assert.match(work.stdout, /WORK SKILLS ACTION: APPROVAL REQUIRED/);
     assert.doesNotMatch(work.stdout, /Package readiness failed[^\n]* sync/);
     assert.match(cli.stdout, /HOST PENDING/);
@@ -126,7 +127,7 @@ test('a moved release is reported and its CLI JSON points only at the new launch
   }
 });
 
-test('canonical host-route docs classify documented, observed, and pending states without an add-json command', () => {
+test('host-route docs distinguish package setup, observed hosts, and pending sessions', () => {
   // Given: the focused host adapter guides shipped to maintainers and initialized projects.
   const paths = [
     path.resolve(CLI_ROOT, 'templates', 'AGENTS.md'),
@@ -138,7 +139,7 @@ test('canonical host-route docs classify documented, observed, and pending state
   // When: their host-availability contract is inspected.
   const documents = paths.map(documentPath => fs.readFileSync(documentPath, 'utf8'));
 
-  // Then: each keeps the three evidence classes explicit and never prescribes the undocumented command.
+  // Then: each keeps the three evidence classes explicit and uses the public CLI executable name.
   for (const [index, document] of documents.entries()) {
     assert.match(document, /documented/i, paths[index]);
     assert.match(document, /observed prerelease/i, paths[index]);

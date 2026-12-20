@@ -740,3 +740,66 @@ test('host capability matrix claims no observed host adoption without a fresh cu
     }
   } finally { dispose(root); }
 });
+
+
+test('MCP bound context discovery is read-only before and after initialization', async () => {
+  const root = tempRoot('project-context');
+  const { handleProject } = require('../src/mcp/handlers-project');
+  const adapter = require('../src/lib/project-state');
+  try {
+    const before = inventory(root);
+    assert.equal(handleProject(root, { action: 'project.context' }).status, 'not_initialized');
+    assert.deepEqual(inventory(root), before);
+    const initialized = await adapter.init(root, { actor: 'test:discovery' });
+    const document = '# Delivery plan\n\nWork.\n';
+    fs.writeFileSync(path.join(root, 'plan.md'), document);
+    for (const [revision, operation, payload] of [
+      [0, 'register_source', { id: 'source:plan', path: 'plan.md', role: 'plan' }],
+      [1, 'register_plan', { id: 'plan:delivery', source: { source_id: 'source:plan', sha256: sha256(document), anchor_id: 'document' }, declared_lifecycle: 'planned', baseline_refs: [] }],
+    ]) {
+      const outcome = await adapter.execute(root, { schema_version: 1, command_id: `cmd:discovery-${revision}`, project_id: initialized.project_id, expected_revision: revision, operation, payload }, 'test:discovery');
+      assert.equal(outcome.receipt.status, 'saved');
+    }
+    const accepted = inventory(root);
+    const discovered = handleProject(root, { action: 'project.context' });
+    assert.equal(discovered.status, 'ok');
+    assert.equal(discovered.project_id, initialized.project_id);
+    assert.equal(discovered.revision, 2);
+    assert.deepEqual(discovered.sources, [{ id: 'source:plan', path: 'plan.md', role: 'plan', revision: 1, accepted_sha256: sha256(document) }]);
+    assert.deepEqual(discovered.plans, [{ id: 'plan:delivery', title: 'Delivery plan', source_id: 'source:plan' }]);
+    assert.deepEqual(inventory(root), accepted);
+    assert.throws(() => handleProject(root, { action: 'project.context', command: {} }), /INVALID_PROJECT_ARGUMENTS/);
+  } finally { dispose(root); }
+});
+
+
+test('native visualize upserts one title and refuses source drift', async () => {
+  const root = tempRoot('visualize');
+  const { handleVisualize } = require('../src/mcp/handlers-project');
+  const adapter = require('../src/lib/project-state');
+  try {
+    const initialized = await adapter.init(root, { actor: 'test:visualize' });
+    const document = '# Delivery plan\n\nWork.\n';
+    const filename = path.join(root, 'plan.md'); fs.writeFileSync(filename, document);
+    const registered = await adapter.execute(root, { schema_version: 1, command_id: 'cmd:visualize-register', project_id: initialized.project_id,
+      expected_revision: 0, operation: 'register_source', payload: { id: 'source:plan', path: 'plan.md', role: 'plan' } }, 'test:visualize');
+    assert.equal(registered.receipt.status, 'saved');
+    const planned = await adapter.execute(root, { schema_version: 1, command_id: 'cmd:visualize-plan', project_id: initialized.project_id,
+      expected_revision: 1, operation: 'register_plan', payload: { id: 'plan:visualize', source: { source_id: 'source:plan', sha256: sha256(document), anchor_id: 'document' }, declared_lifecycle: 'planned', baseline_refs: [] } }, 'test:visualize');
+    assert.equal(planned.receipt.status, 'saved');
+    const spec = value => ({ project_id: initialized.project_id, source_id: 'source:plan', authority: 'test:visualize',
+      widget: { type: 'metrics', title: 'Coverage', items: [{ label: 'Total', value, unit: 'h' }] } });
+    const first = handleVisualize(root, spec(20)).result;
+    const second = handleVisualize(root, spec(24)).result;
+    assert.equal(first.receipt.status, 'saved'); assert.equal(first.edit_kind, 'insert_plan_widget');
+    assert.equal(second.receipt.status, 'saved'); assert.equal(second.edit_kind, 'set_plan_widget');
+    assert.equal(second.source_revision, first.source_revision + 1);
+    const text = fs.readFileSync(filename, 'utf8');
+    assert.equal(text.match(/"title":"Coverage"/g).length, 1);
+    assert.match(text, /"value":24/); assert.equal(second.accepted_sha256, sha256(text));
+    fs.writeFileSync(filename, text + '\nChanged independently.\n');
+    const before = inventory(root);
+    assert.throws(() => handleVisualize(root, spec(30)), /SOURCE_CHANGED/);
+    assert.deepEqual(inventory(root), before);
+  } finally { dispose(root); }
+});

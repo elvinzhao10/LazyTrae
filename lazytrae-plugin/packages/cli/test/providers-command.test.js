@@ -22,8 +22,9 @@ test('setup and providers are noninteractive, redacted, and configure only on ex
       assert.equal(result.status, 0, result.stderr);
       assert.equal(`${result.stdout}${result.stderr}`.includes('SENTINEL_NEVER_PRINT_7f59'), false);
     }
-    assert.equal(fs.existsSync(path.join(home, 'config', 'lazyseries', 'config.yaml')), true);
-    assert.equal(fs.statSync(path.join(home, 'config', 'lazyseries', 'config.yaml')).mode & 0o777, 0o600);
+    const configPath = path.join(home, 'config', 'lazyseries', 'provider-policy.lazytrae.v1.json');
+    assert.equal(fs.existsSync(configPath), true);
+    assert.equal(fs.statSync(configPath).mode & 0o777, 0o600);
     assert.equal(JSON.parse(status.stdout).providers.find(provider => provider.id === 'context7').credential, 'env:CONTEXT7_API_KEY');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
@@ -32,7 +33,7 @@ test('providers configure rejects an unknown contract provider without changing 
   // Given: an existing private provider configuration with a stable content digest.
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-providers-cli-'));
   const environment = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, 'config') };
-  const configPath = path.join(home, 'config', 'lazyseries', 'config.yaml');
+  const configPath = path.join(home, 'config', 'lazyseries', 'provider-policy.lazytrae.v1.json');
   try {
     const valid = runCli(['providers', 'configure', '--provider', 'context7', '--credential-ref', 'env:CONTEXT7_API_KEY', '--json'], { env: environment });
     const before = fs.readFileSync(configPath, 'utf8');
@@ -51,4 +52,33 @@ test('providers configure rejects an unknown contract provider without changing 
     assert.equal(after.includes('typo_provider'), false);
     assert.equal(`${unknown.stdout}${unknown.stderr}`.includes('env:TEST'), false);
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('providers configure works when a Python adapter created the shared policy first', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-providers-cli-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const environment = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, 'config') };
+  const directory = path.join(environment.XDG_CONFIG_HOME, 'lazyseries');
+  const pythonConfig = path.join(directory, 'config.yaml');
+  const traeConfig = path.join(directory, 'provider-policy.lazytrae.v1.json');
+  const pythonPolicy = JSON.stringify({
+    schema_version: 1,
+    credentials: { context7: 'env://PYTHON_FIXTURE' },
+    approvals: [{ workspace: 'test', capability: 'documentation_search', provider: 'context7',
+      decision: 'deny', scope: 'deny', digest: 'test' }],
+  }) + '\n';
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(pythonConfig, pythonPolicy, { mode: 0o600 });
+
+  const explicit = runCli(['providers', 'configure', '--provider', 'context7', '--credential-ref', 'env:TRAE_FIXTURE', '--json'], { env: environment });
+
+  assert.equal(explicit.status, 0, explicit.stderr);
+  assert.equal(fs.readFileSync(pythonConfig, 'utf8'), pythonPolicy);
+  assert.equal(fs.statSync(pythonConfig).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(traeConfig).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(traeConfig, 'utf8')), {
+    selection: {}, priority: ['context7'], endpoints: {}, credential_refs: { context7: 'env:TRAE_FIXTURE' },
+  });
+  assert.equal(explicit.stdout.includes('PYTHON_FIXTURE'), false);
+  assert.equal(fs.existsSync(path.join(directory, 'approvals.json')), false);
 });

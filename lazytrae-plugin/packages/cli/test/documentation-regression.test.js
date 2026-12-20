@@ -135,10 +135,13 @@ test('Given v1.2 host-readiness documentation, when current release boundaries a
     assert.match(content, expectedVersion, `${relativePath} must retain its current or historical release identity`);
     if (relativePath === 'README.md') {
       assertPublicSetupLinks(content, relativePath);
-      assert.match(content, /TRAE IDE mode[\s\S]*TRAE CLI/, 'public README must identify current client routes');
-      assert.match(content, /Legacy Work assets do not establish Agent-mode compatibility/, 'public README must distinguish the legacy adapter');
+      assert.match(content, /TRAE Desktop, IDE window[\s\S]*TRAE Desktop, Agent window[\s\S]*TRAE CLI/, 'public README must identify current client routes');
+      assert.match(content, /Legacy TraeWork[\s\S]*--host legacy-work/, 'public README must distinguish the legacy adapter');
     } else {
-      assert.match(content, /TraeCode[\s\S]*TraeWork[\s\S]*TraeCode CLI/, `${relativePath} must keep the compatibility host sections`);
+      const hosts = ['AGENTS.md', 'docs/03-install-and-host-verification.md'].includes(relativePath)
+        ? /TRAE Desktop[\s\S]*TRAE CLI[\s\S]*legacy-work/
+        : /TraeCode[\s\S]*TraeWork[\s\S]*TraeCode CLI/;
+      assert.match(content, hosts, `${relativePath} must keep the compatibility host sections`);
       assert.match(content, /package readiness[\s\S]{0,300}host readiness|host readiness[\s\S]{0,300}package readiness/i, `${relativePath} must separate package and host readiness`);
     }
     assert.doesNotMatch(content, /(?:^|\n)(?![^\n]*(?:\bno\b|\bnot\b|\bnever\b|\bwithout\b|\binert\b))[^\n]*(?:marketplace\s+(?:publish|install)|cloud\s+upload|package[- ]ready[^\n]{0,80}host[- ]ready)/im, `${relativePath} must not make an unsupported promotion or distribution claim`);

@@ -54,6 +54,27 @@ function makeGitFixture(prefix = 'lazytrae-adaptive-runtime-') {
   return root;
 }
 
+test('installed hook uses bounded workstream and review hints', t => {
+  const root = makeGitFixture('lazytrae-coordinated-hook-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const prompt = 'Create two short internal summaries for facilities and inventory.';
+  const run = extra => {
+    const result = spawnSync('bash', [path.join(root, '.trae', 'hooks', 'user-prompt-submit.sh')], {
+      cwd: root, encoding: 'utf8',
+      input: JSON.stringify({ prompt, adaptive_context: { independent_workstreams: ['facilities', 'inventory'], ...extra } }),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(directiveLines(result.stdout)[0]).lazytraeAdaptive;
+  };
+  const ordinary = run({ named_workflow: 'lazy-review-work' });
+  assert.equal(ordinary.mode, 'orchestrated');
+  assert.equal(ordinary.verificationLevel, 'standard');
+  assert.deepEqual(ordinary.workflowSurfaces, ['lazy-ulw-plan', 'lazy-start-work']);
+  const material = run({ current_risk: 'high' });
+  assert.equal(material.verificationLevel, 'independent');
+  assert.ok(material.workflowSurfaces.includes('lazy-reviewer'));
+});
+
 function activateLoop(root, additions = {}) {
   const statePath = path.join(root, '.lazytrae', 'state', 'active-loop.json');
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
@@ -72,6 +93,40 @@ function activateLoop(root, additions = {}) {
   fs.writeFileSync(path.join(loopDir, 'goals.json'), '[]\n');
   fs.writeFileSync(path.join(loopDir, 'ledger.jsonl'), '');
 }
+
+test('native UserPromptSubmit attaches only the selected workflow guidance', t => {
+  const root = makeGitFixture('lazytrae-native-prompt-hook-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const hook = path.join(root, '.trae', 'hooks', 'user-prompt-submit.sh');
+  const invoke = (prompt, extra = {}) => {
+    const result = spawnSync('bash', [hook], { cwd: root, encoding: 'utf8',
+      input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt, ...extra }) });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const context = output => {
+    const envelope = JSON.parse(output);
+    assert.deepEqual(Object.keys(envelope), ['hookSpecificOutput']);
+    assert.equal(envelope.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    return envelope.hookSpecificOutput.additionalContext;
+  };
+  const planned = context(invoke('Use lazy-ulw-plan. Plan a handover for PRIVATE_FIXTURE_MARKER.'));
+  assert.match(planned, /lazy-ulw-plan/);
+  assert.match(planned, /Stop before implementation/);
+  assert.doesNotMatch(planned, /PRIVATE_FIXTURE_MARKER|lazy-start-work/);
+
+  const coordinated = context(invoke('Create two short internal summaries for facilities and inventory.', {
+    adaptive_context: { independent_workstreams: ['facilities', 'inventory'] },
+  }));
+  assert.match(coordinated, /lazy-start-work/);
+  assert.match(coordinated, /standard verification/);
+  assert.doesNotMatch(coordinated, /lazy-reviewer/);
+
+  const gated = context(invoke('Install a provider and upload this project.'));
+  assert.match(gated, /explicit approval/);
+  assert.doesNotMatch(gated, /lazy-start-work/);
+  assert.equal(invoke('Hello!'), '');
+});
 
 function writeCurrentIdeProbe(root) {
   const probeDir = path.join(root, '.lazytrae', 'state', 'host-probes');
@@ -391,6 +446,46 @@ test('approval-required action and forged host capability fail closed', (t) => {
   ]);
 });
 
+test('idle greetings suppress workflow metadata, while task and active-loop prompts retain it', t => {
+  const root = makeGitFixture('lazytrae-conversation-hook-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const installed = prompt => spawnSync('bash', [path.join(root, '.trae', 'hooks', 'user-prompt-submit.sh')], {
+    cwd: root, input: JSON.stringify({ prompt }), encoding: 'utf8',
+  });
+  const direct = prompt => runCli(['hook', 'user-prompt-submit'], { cwd: root, input: JSON.stringify({ prompt }) });
+  const statePath = path.join(root, '.lazytrae', 'state', 'active-loop.json');
+  const before = fs.readFileSync(statePath, 'utf8');
+  for (const result of [installed('Hello!'), direct('谢谢。')]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, '');
+  }
+  assert.equal(fs.readFileSync(statePath, 'utf8'), before);
+  const oldWrapper = runCli(['hook', 'user-prompt-submit'], {
+    cwd: root, input: JSON.stringify({ prompt: 'Hello!' }),
+    env: { ...process.env, LAZYTRAE_ADAPTIVE_ONLY: '1' },
+  });
+  assert.equal(directiveLines(oldWrapper.stdout).length, 1, 'older installed wrappers still receive a directive');
+  fs.writeFileSync(statePath, '{}');
+  assert.equal(directiveLines(direct('Hello!').stdout).length, 1, 'unknown states retain the regular intake');
+  fs.writeFileSync(statePath, before);
+  const task = direct('Hello! Publish the release package to the marketplace.');
+  assert.equal(JSON.parse(directiveLines(task.stdout)[0]).lazytraeAdaptive.approval.status, 'pending');
+  activateLoop(root);
+  const ongoing = installed('Thank you.');
+  assert.equal(ongoing.status, 0, ongoing.stderr);
+  assert.equal(JSON.parse(directiveLines(ongoing.stdout)[0]).lazytraeAdaptive.persistence, 'updated:active-loop');
+
+  const nested = path.join(root, 'nested-artifact-project');
+  fs.mkdirSync(path.join(nested, '.lazytrae', 'state'), { recursive: true });
+  fs.writeFileSync(path.join(nested, '.lazytrae', 'state', 'active-loop.json'), before);
+  fs.cpSync(path.join(root, '.trae'), path.join(nested, '.trae'), { recursive: true });
+  const nestedGreeting = runCli(['hook', 'user-prompt-submit'], {
+    cwd: nested, input: JSON.stringify({ prompt: 'Hello!' }),
+  });
+  assert.equal(nestedGreeting.status, 0, nestedGreeting.stderr);
+  assert.equal(nestedGreeting.stdout, '', 'an enclosing Git project does not provide the nested loop state');
+});
+
 test('approval-blocked direct and installed hooks emit only their adaptive directive', (t) => {
   // Given: a fresh initialized project and a request that needs installation approval.
   const root = makeGitFixture('lazytrae-adaptive-approval-hook-');
@@ -590,7 +685,8 @@ test('context pressure has one directive and one intentional recovery mutation p
   const adaptiveOnlyRoot = makeGitFixture('lazytrae-context-adaptive-only-');
   const roots = [directRoot, installedRoot, adaptiveOnlyRoot];
   t.after(() => roots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-  const input = JSON.stringify({ prompt: 'The context_length_exceeded marker appeared.' });
+  const input = JSON.stringify({ prompt: 'The context_length_exceeded marker appeared.' })
+    .replace('context_length_exceeded', 'context_length_excee\\u0064ed');
   const sessionsPath = (root) => path.join(root, '.lazytrae', 'state', 'sessions.json');
   const adaptiveOnlyBefore = fs.readFileSync(sessionsPath(adaptiveOnlyRoot), 'utf8');
 

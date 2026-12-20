@@ -1,12 +1,13 @@
 'use strict';
 
+const { HOST_OPTIONS, hostLabel, normalizeHost } = require('../lib/host-route');
 const { probeHost } = require('../lib/host-probe');
 
 const VALUE_FLAGS = new Set(['--host', '--executable', '--expected-sha256', '--fixture']);
 
 function usage() {
   return [
-    'Usage: lazytrae host-probe --host ide|work|cli --executable <absolute-path> [options]',
+    `Usage: lazytrae host-probe --host ${HOST_OPTIONS} --executable <absolute-path> [options]`,
     '',
     'Read-only options:',
     '  --expected-sha256 <digest>  Fail closed if the binary fingerprint differs',
@@ -46,7 +47,7 @@ function parseArgs(args) {
     kind: 'ok',
     json,
     request: {
-      host: values['--host'],
+      host: normalizeHost(values['--host']) ?? values['--host'],
       executable: values['--executable'],
       expectedSha256: expectedSha256?.toLowerCase(),
       fixturePath: values['--fixture'],
@@ -59,7 +60,8 @@ function printReport(report, json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
     return;
   }
-  console.log(`Trae ${report.host} probe: ${report.status}`);
+  const label = hostLabel(report.host) ?? 'TRAE host';
+  console.log(`${label} probe: ${report.status}`);
   console.log(`Region: ${report.region}; edition: ${report.edition}`);
   console.log(`HOST READINESS: ${report.host_readiness.toUpperCase()}`);
   console.log(report.detail);

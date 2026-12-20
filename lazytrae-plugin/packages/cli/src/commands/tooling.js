@@ -77,6 +77,8 @@ Commands:
 `);
 }
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let directory = process.cwd();
   while (directory !== path.dirname(directory)) {
     if (fs.existsSync(path.join(directory, '.git'))) return directory;

@@ -25,7 +25,7 @@ test('provider matrix discovers environment names only and never creates configu
     // Then: only the variable name is visible and no user configuration was created.
     assert.equal(JSON.stringify(matrix).includes('SENTINEL_NEVER_PRINT_7f59'), false);
     assert.equal(matrix.find(item => item.id === 'context7').credential, 'env:CONTEXT7_API_KEY');
-    assert.equal(fs.existsSync(path.join(environment.XDG_CONFIG_HOME, 'lazyseries', 'config.yaml')), false);
+    assert.equal(fs.existsSync(path.join(environment.XDG_CONFIG_HOME, 'lazyseries')), false);
   } finally { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); }
 });
 

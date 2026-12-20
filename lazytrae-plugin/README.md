@@ -1,6 +1,6 @@
 # LazyTrae
 
-[![Current release v1.4.1](https://img.shields.io/badge/release-1.4.1-0d9488)](https://github.com/elvinzhao10/LazyTrae/releases/latest)
+[![Current release candidate v2.0.0](https://img.shields.io/badge/release-2.0.0-0d9488)](https://github.com/elvinzhao10/LazyTrae/releases/latest)
 
 **Plan, build, and verify in TRAE.**
 

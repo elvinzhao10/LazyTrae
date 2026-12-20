@@ -24,7 +24,8 @@ const WORK_SKILLS_DIR_ENV = 'LAZYTRAE_WORK_SKILLS_DIR';
 function printHelp() {
   console.log(`Usage: lazytrae work <command> [options]
 
-Install and inspect LazyTrae's global TraeWork skills.
+Install and inspect global Skills for the legacy TraeWork app.
+For the unified TRAE desktop app, use lazytrae init --host desktop.
 
 Commands:
   install     Copy every lazy-* skill into TraeWork's global skills directory

@@ -15,6 +15,13 @@ const ALL_RESPONSIBILITIES = ['exploration', 'planning', 'implementation', 'debu
 const ALL_CAPABILITIES = ['text-search', 'structural-search', 'semantic-navigation',
   'architecture-context', 'documentation', 'execution', 'task-state', 'outcome-verification'];
 const MODE_ORDER = ['direct', 'assisted', 'planned', 'orchestrated', 'long-horizon'];
+const DELIVERABLE_REQUEST = /^\s*(?:(?:can|could|would|will)\s+you\s+|i\s+(?:need|want)\s+you\s+to\s+)?(?:please\s+)?(?:draft|summari[sz]e|research|compare|calculate|estimate|reconcile|translate)\b/i;
+const BOUNDED_DELIVERABLE = /\b(?:summary|notes|brief|memo|email|announcement|supplied|provided|attached|security awareness training|(?:one|two|three|four|five|[1-5])\s+bullets?)\b/i;
+const COMPOUND_OR_BROAD = /[,:;\r\n]|[.!?]\s+\S|\b(?:and|then|but|afterwards?|all|entire|comprehensive|exhaustive|organization[- ]wide|production)\b/i;
+const PUBLICATION_EXCLUSION = /(?:,?\s+but\s+|[,;]\s*)(?:do not|don't)\s+(?:publish|deploy|send|release)[.!]?\s*$/i;
+const LOCAL_RELEASE_DECISION = /\bdecision(?:[ \t]+(?:set[ \t]+to|as|is)|[ \t]*:)[ \t]*[`"']?(?:release[`"']?[ \t]+or[ \t]+[`"']?hold|hold[`"']?[ \t]+or[ \t]+[`"']?release)\b[`"']?/gi;
+const LOCAL_RELEASE_DESCRIPTION = /(?:^|(?<=[.!?\r\n]))[ \t]*release[ \t]+requires\b|\b(?:release_count|no[ \t]+publication)\b/gi;
+const PASSIVE_DOCUMENT_READ = /(^|[.!?;:\r\n])[ \t]*(?:please[ \t]+)?(?:read|open)[ \t]+([\x22\x27\x60]?)(?:\.\/)?(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:md|txt|csv|tsv|json|ya?ml|pdf)\2(?=$|\s|[,;!?)]|\.(?=\s|$))/gi;
 
 const MODES = Object.freeze({
   direct: Object.freeze({
@@ -53,7 +60,7 @@ const MODES = Object.freeze({
   }),
 });
 
-function selectMode(text, context, staleContinuation) {
+function selectMode(text, context, approval, staleContinuation) {
   const explicit = explicitWorkflow(text, context);
   if (explicit) return explicit.mode;
   const named = context.named_workflow_class || '';
@@ -65,8 +72,9 @@ function selectMode(text, context, staleContinuation) {
   if (context.session_scope === 'multi-session' || context.checkpoint_requirement === 'durable'
     || /\b(multi-session|multiple sessions|durable checkpoint|long-horizon|across (?:the )?next (?:week|month)|over (?:the )?next (?:week|month))\b/i.test(text)) return 'long-horizon';
   const risks = [...boundedStrings(context.risk_signals), ...boundedStrings(context.scope_signals)].join(' ');
-  if (/\b(security|authorization|release|publication|destructive|material-user-impact)\b/i.test(`${text} ${risks}`)
-    || approvalClasses(text, context).length > 0
+  if (/\b(security|authorization|release|publication)\b/i.test(`${textualRisk(text)} ${risks}`)
+    || /\b(destructive|material-user-impact)\b/i.test(`${text} ${risks}`)
+    || approval.requiredClasses.length > 0
     || (Array.isArray(context.independent_workstreams)
       && context.independent_workstreams.length >= 2)) return 'orchestrated';
   const fileCount = context.file_count || context.file_count_estimate || context.repository?.fileCount || 0;
@@ -79,11 +87,39 @@ function selectMode(text, context, staleContinuation) {
   return 'direct';
 }
 
-function riskFor(mode, text, context) {
+function isBoundedDeliverable(text) {
+  if (!DELIVERABLE_REQUEST.test(text)) return false;
+  const deliverable = text.replace(PUBLICATION_EXCLUSION, '');
+  return BOUNDED_DELIVERABLE.test(deliverable) && !COMPOUND_OR_BROAD.test(deliverable);
+}
+
+function textualRisk(text) {
+  const risk = isBoundedDeliverable(text) ? '' : withoutPassiveDocumentReads(text);
+  const release = risk.replace(LOCAL_RELEASE_DECISION, ' ');
+  return release === risk ? risk : release.replace(LOCAL_RELEASE_DESCRIPTION, ' ');
+}
+
+function withoutPassiveDocumentReads(text) {
+  return text.replace(PASSIVE_DOCUMENT_READ, '$1 ');
+}
+
+function usesStandardCoordinatedVerification(mode, text, context, approval, explicit) {
+  const collaboration = explicit?.workflow === 'lazy-collaborate';
+  const independent = !explicit && Array.isArray(context.independent_workstreams) && context.independent_workstreams.length >= 2;
+  if (mode !== 'orchestrated' || approval.requiredClasses.length || (!collaboration && !independent)) return false;
+  const risk = riskSignals(text, context);
+  return !risk.security && !risk.release
+    && !boundedStrings(context.risk_signals).length && !boundedStrings(context.scope_signals).length
+    && !['material', 'high'].includes(context.currentRisk) && !['material', 'high'].includes(context.current_risk)
+    && !/destructive|material-user-impact|independent review/i.test(text);
+}
+
+function riskFor(mode, text, context, standardCoordination) {
   if (['low', 'standard', 'material', 'high'].includes(context.currentRisk || context.current_risk)) {
     return context.currentRisk || context.current_risk;
   }
-  if (/\b(security|authorization)\b/i.test(text)) return 'high';
+  if (/\b(security|authorization)\b/i.test(textualRisk(text))) return 'high';
+  if (standardCoordination) return 'standard';
   if (mode === 'orchestrated' || mode === 'long-horizon') return 'material';
   if (mode === 'direct' || (mode === 'planned' && context.named_workflow_class === 'plan-only')) return 'low';
   return 'standard';
@@ -117,7 +153,7 @@ function escalationState(mode, context) {
 }
 
 function riskSignals(text, context) {
-  const risks = `${text} ${boundedStrings(context.risk_signals).join(' ')}`;
+  const risks = `${textualRisk(text)} ${boundedStrings(context.risk_signals).join(' ')}`;
   return {
     security: /\b(security|authorization|permission)\b/i.test(risks),
     release: /\b(release|publication|publish|deploy|version bump)\b/i.test(risks),
@@ -136,7 +172,7 @@ function workflowIsNamedInRequest(request, explicit) {
   return Boolean(explicit && new RegExp(`\\b${explicit.workflow}\\b`, 'i').test(request));
 }
 
-function decisionReasons(request, context, mode, explicit, substitutions, staleMaterial, approvalClassesValue) {
+function decisionReasons(request, context, mode, explicit, substitutions, staleMaterial, approvalClassesValue, standardCoordination) {
   if (staleMaterial) {
     const changedRevision = Array.isArray(context.material_change)
       && context.material_change.includes('revisionFingerprint');
@@ -233,7 +269,7 @@ function decisionReasons(request, context, mode, explicit, substitutions, staleM
   } else if (mode === 'orchestrated') {
     reasons = [
       'Independent workstreams require orchestration.',
-      'Implementation and review have distinct owners.',
+      standardCoordination ? 'Standard verification covers the combined deliverable.' : 'Implementation and review have distinct owners.',
     ];
   } else {
     reasons = [
@@ -248,7 +284,7 @@ function decisionReasons(request, context, mode, explicit, substitutions, staleM
   return reasons;
 }
 
-function notSelectedReasons(request, context, mode, explicit, substitutions, staleMaterial) {
+function notSelectedReasons(request, context, mode, explicit, substitutions, staleMaterial, standardCoordination) {
   if (staleMaterial) return [
     'The changed revision requires fresh understanding but not a full new plan.',
     'Prior completion evidence cannot satisfy current verification.',
@@ -283,6 +319,7 @@ function notSelectedReasons(request, context, mode, explicit, substitutions, sta
     'The feature is bounded to one session and needs no durable continuation.',
     'Independent review is not justified by the current risk.',
   ];
+  if (standardCoordination) return ['The current risk does not require a separate reviewer.'];
   if (risk.security) return [
     'No documentation change is required by this authorization correction.',
     'Release review is outside the selected responsibility set.',
@@ -301,7 +338,7 @@ function titleCase(value) {
   return value.length ? `${value[0].toUpperCase()}${value.slice(1)}` : value;
 }
 
-function userExplanation(request, context, mode, explicit, substitutions, staleMaterial, approvalClassesValue) {
+function userExplanation(request, context, mode, explicit, substitutions, staleMaterial, approvalClassesValue, standardCoordination) {
   let values;
   if (staleMaterial) {
     values = [
@@ -371,6 +408,12 @@ function userExplanation(request, context, mode, explicit, substitutions, staleM
       'Publishing and account mutation are not selected.',
       'Release preparation is orchestrated with independent evidence.',
     ];
+    else if (standardCoordination) values = [
+      'No approval action class is selected.',
+      'Standard verification covers the combined deliverable.',
+      'The current risk does not require a separate reviewer.',
+      'Orchestration coordinates the independent workstreams.',
+    ];
     else values = [
       'Package-owned local checkpoints are automatic for this task.',
       'Each checkpoint retains standard verification evidence.',
@@ -387,21 +430,24 @@ function userExplanation(request, context, mode, explicit, substitutions, staleM
   };
 }
 
-function composeDecision(request, context, selectedMode, identity, stale) {
-  const approvalRequiredClasses = approvalClasses(request, context);
-  const approval = { requiredClasses: approvalRequiredClasses, status: approvalRequiredClasses.length ? 'pending' : 'not-required' };
+function composeDecision(request, context, selectedMode, identity, stale, approval) {
+  const approvalRequiredClasses = approval.requiredClasses;
+  const operationText = withoutPassiveDocumentReads(request);
   const escalation = escalationState(selectedMode, context);
   const mode = escalation.mode;
-  const selectedRisk = riskFor(mode, request, context);
   const config = MODES[mode];
   const explicit = explicitWorkflow(request, context);
+  const standardCoordination = usesStandardCoordinatedVerification(mode, request, context, approval, explicit);
+  const selectedRisk = riskFor(mode, request, context, standardCoordination);
   const explicitPlanOnly = explicit?.workflow === 'lazy-ulw-plan' || /\b(plan[- ]only|create a plan only)\b/i.test(request);
-  const stages = explicitPlanOnly ? ['understand', 'plan'] : [...config.stages];
+  const verificationLevel = explicitPlanOnly ? 'targeted' : standardCoordination ? 'standard' : config.verificationLevel;
+  const stages = explicitPlanOnly ? ['understand', 'plan'] : config.stages.filter(stage => !standardCoordination || stage !== 'review');
   if (!explicitPlanOnly && escalation.history.some((entry) => entry.stageAdded === 'debug')
     && !stages.includes('debug')) stages.splice(Math.max(0, stages.indexOf('implement')), 0, 'debug');
   const responsibilities = explicitPlanOnly
     ? ['exploration', 'planning']
-    : responsibilitySet(mode, request, context, config.responsibilities);
+    : responsibilitySet(mode, operationText, context, config.responsibilities)
+      .filter(responsibility => !standardCoordination || responsibility !== 'quality-review');
   if (stages.includes('debug') && !responsibilities.includes('debugging')) responsibilities.splice(
     Math.max(0, responsibilities.indexOf('implementation')), 0, 'debugging',
   );
@@ -416,11 +462,11 @@ function composeDecision(request, context, selectedMode, identity, stale) {
   }] : [];
   const staleMaterial = hasStaleMaterial(stale, context);
   const reasons = decisionReasons(
-    request, context, mode, explicit, substitutions, staleMaterial, approvalRequiredClasses,
+    request, context, mode, explicit, substitutions, staleMaterial, approvalRequiredClasses, standardCoordination,
   );
   const snapshotReasons = explicitPlanOnly
     ? ['The explicit named workflow is authoritative.', 'Implementation is excluded by the instruction.']
-    : reasonSet(mode, stale, context, request);
+    : reasonSet(mode, stale, context, operationText, standardCoordination);
   const nextAction = approvalRequiredClasses.length
     ? 'Wait for explicit approval before dispatch.'
     : escalation.blocker
@@ -434,12 +480,16 @@ function composeDecision(request, context, selectedMode, identity, stale) {
             : context.signals?.capability_unavailable
               ? 'Use the allowed substitution classes and add the compensating verification.'
               : {
-                direct: 'Apply the localized correction and run the focused check.',
+                direct: isBoundedDeliverable(request)
+                  ? 'Produce the requested deliverable and check it against the supplied inputs and constraints.'
+                  : 'Apply the localized correction and run the focused check.',
                 assisted: 'Trace the stale-data behavior across the bounded components.',
                 planned: 'Resolve the four design decisions and approve a bounded implementation plan.',
-                orchestrated: /\b(release|publication)\b/i.test(`${request} ${boundedStrings(context.risk_signals).join(' ')}`)
-                  ? 'Prepare release artifacts and capture independent verification without publishing.'
-                  : 'Assign implementation and independent review to distinct owners.',
+                orchestrated: standardCoordination
+                  ? 'Coordinate independent workstreams and verify the combined deliverable.'
+                  : /\b(release|publication)\b/i.test(`${operationText} ${boundedStrings(context.risk_signals).join(' ')}`)
+                    ? 'Prepare release artifacts and capture independent verification without publishing.'
+                    : 'Assign implementation and independent review to distinct owners.',
                 'long-horizon': 'Establish the first checkpoint and begin the bounded migration plan.',
               }[mode];
   const priorDecisionId = context.priorSnapshot?.decisionId || context.snapshot?.decisionId || 'none';
@@ -465,7 +515,7 @@ function composeDecision(request, context, selectedMode, identity, stale) {
     reasons: snapshotReasons,
     blocker: escalation.blocker,
     nextAction,
-    verificationLevel: explicitPlanOnly ? 'targeted' : config.verificationLevel,
+    verificationLevel,
   };
   return {
     explicitWorkflow: explicit?.workflow || null,
@@ -475,20 +525,20 @@ function composeDecision(request, context, selectedMode, identity, stale) {
     capabilities,
     approval_required: approvalRequiredClasses.length > 0,
     approval_classes: approvalRequiredClasses,
-    verification_level: explicitPlanOnly ? 'targeted' : config.verificationLevel,
+    verification_level: verificationLevel,
     allowed_substitutions: substitutions,
     authority_boundary: authorityBoundary(mode, explicitPlanOnly, context, approvalRequiredClasses),
-    ownership: ownershipFor(mode, stages, responsibilities),
+    ownership: ownershipFor(mode, stages, responsibilities, verificationLevel),
     not_selected: {
       stages: ALL_STAGES.filter((stage) => !stages.includes(stage)).sort(),
       responsibilities: ALL_RESPONSIBILITIES.filter((item) => !responsibilities.includes(item)).sort(),
       capabilities: ALL_CAPABILITIES.filter((item) => !capabilities.includes(item)).sort(),
       reasons: notSelectedReasons(
-        request, context, mode, explicit, substitutions, staleMaterial,
+        request, context, mode, explicit, substitutions, staleMaterial, standardCoordination,
       ),
     },
     user_explanation: userExplanation(
-      request, context, mode, explicit, substitutions, staleMaterial, approvalRequiredClasses,
+      request, context, mode, explicit, substitutions, staleMaterial, approvalRequiredClasses, standardCoordination,
     ),
     reasons,
     snapshot,
@@ -532,23 +582,22 @@ function classifyAdaptiveDecision(request, context = {}) {
   const text = typeof request === 'string' ? request : String(request || '');
   const identity = fingerprintContext(text, ctx);
   const prior = ctx.priorSnapshot || ctx.snapshot || ctx.adaptive_snapshot || null;
-  const preliminaryMode = selectMode(text, ctx, false);
-  const currentApproval = { requiredClasses: approvalClasses(text, ctx) };
+  const requiredClasses = approvalClasses(text, ctx);
+  const currentApproval = { requiredClasses, status: requiredClasses.length ? 'pending' : 'not-required' };
+  const preliminaryMode = selectMode(text, ctx, currentApproval, false);
   const identityCompatible = compatibleSnapshotIdentity(prior, identity);
   const continuationMode = identityCompatible ? replayContinuationMode(preliminaryMode, prior) : null;
-  const currentRisk = riskFor(continuationMode || preliminaryMode, text, ctx);
   const semanticContext = {
     ...ctx,
     scope_revealed_broader: false,
     signals: { ...ctx.signals, verification_failure: false },
   };
   const expected = continuationMode
-    ? composeDecision(text, semanticContext, continuationMode, identity, false)
+    ? composeDecision(text, semanticContext, continuationMode, identity, false, currentApproval)
     : null;
-  if (compatibleSnapshot(prior, identity, currentRisk, currentApproval)
-    && expected
+  if (expected && compatibleSnapshot(prior, identity, expected.snapshot.risk, currentApproval)
     && hasCompatibleDecisionSemantics(prior, expected.snapshot)) {
-    const resumed = composeDecision(text, { ...ctx, decisionId: prior.decisionId }, prior.mode, identity, false);
+    const resumed = composeDecision(text, { ...ctx, decisionId: prior.decisionId }, prior.mode, identity, false, currentApproval);
     resumed.snapshot.currentStage = prior.currentStage;
     resumed.reasons = ['All continuation fingerprints remain compatible.', 'Current risk and approval were re-evaluated before reuse.'];
     resumed.snapshot.reasons = [...resumed.reasons];
@@ -562,11 +611,11 @@ function classifyAdaptiveDecision(request, context = {}) {
       priorSnapshot: null,
       snapshot: null,
     };
-    return composeDecision(text, freshContext, preliminaryMode, identity, true);
+    return composeDecision(text, freshContext, preliminaryMode, identity, true, currentApproval);
   }
   const stale = Boolean(prior);
-  const mode = selectMode(text, ctx, stale);
-  const decision = composeDecision(text, ctx, mode, identity, stale);
+  const mode = stale ? selectMode(text, ctx, currentApproval, true) : preliminaryMode;
+  const decision = composeDecision(text, ctx, mode, identity, stale, currentApproval);
   return decision;
 }
 

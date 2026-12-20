@@ -82,10 +82,10 @@ test('onboarding documents all host routes without claiming host discovery', () 
 
   assert.match(agents, /TraeCode/, 'IDE route must be documented');
   assert.match(agents, /TraeWork/, 'Work route must be documented');
-  assert.match(agents, /TraeCode CLI/, 'CLI route must be documented');
+  assert.match(agents, /TRAE CLI/, 'CLI route must be documented');
   assert.match(agents, /__LAZYTRAE_LOCAL_COMMAND__/);
-  assert.match(agents, /init --host ide\|cli/);
-  assert.match(agents, /__LAZYTRAE_LOCAL_COMMAND__ init --host work/);
+  assert.match(agents, /init --host desktop\|cli/);
+  assert.match(agents, /__LAZYTRAE_LOCAL_COMMAND__ init --host legacy-work/);
   assert.match(agents, /Settings → MCP/);
   assert.match(agents, /package readiness/);
   assert.match(agents, /never proves host discovery[\s\S]*MCP connection/);
@@ -168,7 +168,7 @@ test('every shipped host route is portable, JSON-first, and evidence-qualified',
     assert.match(content, /documented package\s+route/i, documentPath);
     assert.match(content, /observed prerelease\s+route/i, documentPath);
     assert.match(content, /HOST\s+READINESS:\s*PENDING/i, documentPath);
-    assert.match(content, /load-check\s+--host\s+work/i, documentPath);
+    assert.match(content, /load-check\s+--host\s+(?:legacy-)?work/i, documentPath);
     assert.match(content, /LAZYTRAE_MCP_JSON_BEGIN/i, documentPath);
     assert.match(content, /Settings → MCP/i, documentPath);
     assert.match(content, /load-check\s+--host\s+cli/i, documentPath);

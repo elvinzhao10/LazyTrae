@@ -108,7 +108,15 @@ test('soft offboard and reinstall preserve foreign MCP, soft state, and modified
   const project = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'lazytrae v120 project '));
   t.after(() => fs.rmSync(project, { recursive: true, force: true }));
   fs.mkdirSync(path.join(project, '.git'));
-  assert.equal(runCli(['init', '--host', 'ide'], { cwd: project }).status, 0);
+  assert.equal(runCli(['init', '--host', 'desktop'], { cwd: project }).status, 0);
+  const current = runCli(['status', '--host', 'desktop', '--json'], { cwd: project });
+  const alias = runCli(['status', '--host', 'ide', '--json'], { cwd: project });
+  assert.equal(current.status, 0, current.stderr);
+  assert.equal(alias.status, 0, alias.stderr);
+  assert.deepEqual(JSON.parse(current.stdout), JSON.parse(alias.stdout));
+  const check = runCli(['load-check', '--host', 'desktop'], { cwd: project });
+  assert.equal(check.status, 0, check.stderr || check.stdout);
+  assert.match(check.stdout, /TRAE Agent window.*Local MCP settings/);
   const mcpPath = path.join(project, '.trae', 'mcp.json');
   const mcp = JSON.parse(fs.readFileSync(mcpPath, 'utf8'));
   mcp.mcpServers.foreign = { command: 'foreign-mcp', args: [] };
@@ -120,7 +128,7 @@ test('soft offboard and reinstall preserve foreign MCP, soft state, and modified
   fs.writeFileSync(path.join(project, '.lazytrae', 'state', 'caller.json'), '{"keep":true}\n');
   fs.writeFileSync(path.join(project, '.trae', 'unknown.txt'), 'unknown\n');
 
-  const offboard = runCli(['offboard', '--host', 'ide', '--yes'], { cwd: project });
+  const offboard = runCli(['offboard', '--host', 'desktop', '--yes'], { cwd: project });
   assert.equal(offboard.status, 1, offboard.stderr || offboard.stdout);
   const remainingMcp = JSON.parse(fs.readFileSync(mcpPath, 'utf8'));
   assert.equal(Object.hasOwn(remainingMcp.mcpServers, 'lazytrae'), false);

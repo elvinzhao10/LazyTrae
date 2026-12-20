@@ -21,7 +21,7 @@
       "const": "LazyTrae"
     },
     "version": {
-      "const": "1.4.1"
+      "const": "2.0.0"
     },
     "profiles": {
       "type": "array",

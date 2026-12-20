@@ -1,11 +1,45 @@
 # Package delivery
 
-**Current documentation release: v1.4.1.** The package can create evidence;
+## 2.0.0 installation and upgrade checklist
+
+[Host versions and observed compatibility](reference/host-status-2.0.0.md).
+
+1. Select the supported route for your installed TRAE client. Use official host documentation for account configuration.
+2. Select the checksummed versioned archive or immutable published source revision. Keep the previous package and its receipt for recovery.
+3. Follow the durable lifecycle and native plugin or connector instructions below for the selected host. Keep existing user configuration and project records.
+4. Start a fresh native session. Confirm the expected plugin or MCP connector is available. Open a disposable plan in the host browser using the returned local dashboard URL and access key.
+5. Confirm project identity and one real workflow. Package readiness, live connector discovery, hosted execution and native browser rendering are separate observations.
+
+### Install the versioned archive
+
+The [v2.0.0 release page](https://github.com/elvinzhao10/LazyTrae/releases/tag/v2.0.0) provides immutable assets once published. Download `lazytrae-ai-v2.0.0.tgz` and `SHA256SUMS` from that release. Verify the archive entry in `SHA256SUMS` before extracting or installing. The commands below use the local host installation path; keep the extracted directory or package prefix while referenced. Use a disposable workspace/profile for initial acceptance. The durable GitHub-pinned lifecycle is described separately below.
+
+Install the verified local npm archive into a disposable prefix. Use the executable under that prefix, not a globally installed earlier version:
+
+```sh
+npm install --prefix "/absolute/path/to/local-prefix" "/absolute/path/to/lazytrae-ai-v2.0.0.tgz"
+"/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --help
+"/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --root "/absolute/path/to/project" project init --actor local:owner
+"/absolute/path/to/local-prefix/node_modules/.bin/lazytrae" --root "/absolute/path/to/project" mcp --dashboard-only --print-config
+```
+
+Cold offline installation of the GitHub-format local npm archive and project initialization passed. Registry publication is independent of the GitHub release; use the downloaded archive unless the requested exact version is available in your npm registry. The native CLI 0.225.0 accepted `mcp add-json NAME JSON`, listed the resulting entry and removed it on request in an isolated profile. Use the native IDE/Agent MCP registration directions below. Hosted TRAE remains compatibility-only.
+
+After installation, inspect the exact plugin or connector in the selected host, open a local dashboard on a sample workspace, and reload it. Use the corresponding host uninstall/remove operation to leave the disposable profile clean, and retain the previous archive for rollback.
+
+
+TRAE is compatibility-only while hosted account authorization is unavailable. Local CLI installation and MCP initialization remain supported checks.
+
+
+
+**Current documentation release: v2.0.0.** The package can create evidence;
 only the selected host can supply discovery and live-session evidence.
 
 This page explains the deployment boundary in code terms. The CLI contains canonical templates and a local MCP runtime; it does not contain Trae's settings database, session state, or live connector process table.
 
 ## Durable lifecycle
+
+After the official tag is published, select `https://github.com/elvinzhao10/LazyTrae/tree/v2.0.0` as the verified source revision for onboarding or update. Preserve the previous version and its receipts. Use the matching native host route. The local archive procedure above does not create a durable source lifecycle receipt.
 
 Prerequisites are **Node.js LTS 24 (recommended) or 22 (supported alternative)** and **Git**. The lifecycle also accepts Node.js LTS 20 for compatibility. Bootstrap with
 `lifecycle onboard` only from the verified official GitHub origin
@@ -31,9 +65,9 @@ Platform defaults are package behavior, not host-support evidence:
 
 Open or link the durable release selected by `lifecycle status` in the selected Trae host. Give the agent
 `https://github.com/elvinzhao10/LazyTrae`, and type `onboard`. The agent detects
-or asks for TraeCode, TraeWork, or TraeCode CLI, runs safe package checks, and
+or asks whether you use TRAE Desktop (Agent or IDE window) or TRAE CLI. It runs safe package checks and
 reports package readiness separately from host readiness. Before copying Work
-Skills, adding a Settings → MCP connector, or registering TraeCode CLI it asks for
+Skills, adding a Settings → MCP connector, or registering TRAE CLI it asks for
 approval, gives one exact host action, and waits. After the response it
 inspects the app with Computer Use; reload/new-session is a separate action.
 If Computer Use is unavailable, a user-pasted verbatim status or screenshot is
@@ -49,16 +83,15 @@ into host-execution evidence.
 
 The release launcher and generated configuration are the **documented package
 route**. The supplied macOS IDE/Work results are an **observed prerelease
-route**, not general host support. CLI setup is JSON/manual because LazyTrae
-does not assume a public universal MCP registration command.
+route**. In a trusted workspace, TRAE CLI 0.221.0 reads the generated
+project connector. Use the native MCP settings for CLI builds with different behavior.
 
-For Work, run the absolute local launcher with `load-check --host work`; for
+For a legacy TraeWork app, run the absolute local launcher with `load-check --host legacy-work`; for
 CLI, use `load-check --host cli`. Copy only the JSON between
 `LAZYTRAE_MCP_JSON_BEGIN` and `LAZYTRAE_MCP_JSON_END`. After approval, paste it
-into Work's **Settings → MCP** or the selected CLI build's documented/manual
-MCP settings flow. Pasting, reloading/new session, and testing are separate
-actions. The package result does not change **HOST READINESS: PENDING**.
-The supplied QA could not access TraeCode CLI; its live-host route is unverified.
+into Work's **Settings → MCP**. For CLI 2.0 manual setup, pass one server
+object to `traecli mcp add-json NAME JSON`. Registration and tool discovery
+passed in an isolated 0.221.0 profile. Model-backed operation remains pending.
 
 ## v1.1 independent native-host evidence
 
@@ -102,4 +135,9 @@ The first channel supports claims about project assets and local contracts. The 
 
 ## Delivery surfaces
 
-The package prepares TraeCode project assets, a legacy TraeWork skills lifecycle and manual MCP route, and a TraeCode CLI registration/new-session handoff. Discovery and connection remain host observations; current CN unified TRAE modes must be checked against the selected build. The detailed host adapters are in [Host capability matrix](10-host-capability-matrix.md) and [Host routes](reference/host-routes.md).
+Use `--host desktop` for the unified TRAE application. The IDE window uses
+project-level MCP. For the Agent window, register the project-bound
+dashboard connector in Local MCP settings for a local task. Use `--host cli`
+for the separate TRAE CLI, or `--host legacy-work` for an existing TraeWork
+installation. Discovery and connection still require observation in the
+selected host. [TRAE MCP setup](https://docs.trae.cn/ide_add-mcp-servers) The detailed host adapters are in [Host capability matrix](10-host-capability-matrix.md) and [Host routes](reference/host-routes.md).

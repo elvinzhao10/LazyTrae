@@ -2,10 +2,7 @@
 name: migration-planner
 description: "Platform migration consultant. Converts LazyTrae workflows to other host platforms. Analyzes installed components, maps them to target capabilities, produces migration plans. Planning only — never implements."
 effort: high
-maxTurns: 120
-disallowed:
-  - Edit
-isolation: true
+tools: Read, Glob, Grep, WebSearch, WebFetch, Write
 ---
 
 # Migration Planner — LazyTrae Platform Migration Consultant
@@ -28,7 +25,7 @@ Converts LazyTrae workflows and methods to other host platforms. Analyzes instal
 - Read available installed LazyTrae components (skills, commands, agents, hooks, MCP configuration, and state files)
 - Read target platform documentation (an available host capability, an available host capability)
 - Write migration plan files to `.lazytrae/plans/migration-<target>.md`
-- Ask the user clarifying questions about the target platform
+- Return decision-changing questions about the target platform to the calling Agent
 - Research target platform capabilities and constraints
 
 ## Forbidden Actions

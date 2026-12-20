@@ -36,7 +36,7 @@ test('automatic tooling policy creates a private user config that only accepts o
     const config = loadConfig({ environment: fixture.environment });
 
     // Then: the default is private and raw credential values are rejected on save.
-    assert.equal(configPath, path.join(fixture.environment.XDG_CONFIG_HOME, 'lazyseries', 'config.yaml'));
+    assert.equal(configPath, path.join(fixture.environment.XDG_CONFIG_HOME, 'lazyseries', 'provider-policy.lazytrae.v1.json'));
     assert.equal(fs.statSync(configPath).mode & 0o777, 0o600);
     assert.deepEqual(config.credential_refs, {});
     assert.throws(() => saveConfig({ credential_refs: { context7: 'raw-secret-value' } }, { environment: fixture.environment }), /opaque credential reference/);
@@ -54,6 +54,52 @@ test('automatic tooling policy creates a private user config that only accepts o
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
+});
+
+test('an existing TRAE policy is read and updated in place', t => {
+  const fixture = temporaryHome();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const directory = path.join(fixture.environment.XDG_CONFIG_HOME, 'lazyseries');
+  const legacy = path.join(directory, 'config.yaml');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(legacy, JSON.stringify({ priority: ['context7'] }), { mode: 0o600 });
+
+  const current = loadConfig({ environment: fixture.environment });
+  saveConfig({ ...current, priority: ['grep_app'] }, { environment: fixture.environment });
+
+  assert.deepEqual(current.priority, ['context7']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(legacy, 'utf8')).priority, ['grep_app']);
+  assert.deepEqual(fs.readdirSync(directory), ['config.yaml']);
+});
+
+test('TRAE refuses ambiguous or unsafe legacy policy without creating a new one', t => {
+  const fixture = temporaryHome();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const directory = path.join(fixture.environment.XDG_CONFIG_HOME, 'lazyseries');
+  const legacy = path.join(directory, 'config.yaml');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(legacy, JSON.stringify({ schema_version: 2, credentials: {}, approvals: [] }), { mode: 0o600 });
+
+  assert.throws(() => loadConfig({ environment: fixture.environment }), /unrecognized legacy policy schema/);
+  fs.writeFileSync(legacy, JSON.stringify({ schema_version: 1, credentials: { context7: 'invalid' }, approvals: [] }));
+  assert.throws(() => loadConfig({ environment: fixture.environment }), /unrecognized legacy policy schema/);
+  fs.unlinkSync(legacy);
+  fs.symlinkSync(path.join(directory, 'missing'), legacy);
+  assert.throws(() => loadConfig({ environment: fixture.environment }), /unsafe private policy file/);
+  assert.deepEqual(fs.readdirSync(directory), ['config.yaml']);
+});
+
+test('an explicit policy file takes precedence over implicit legacy detection', t => {
+  const fixture = temporaryHome();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const directory = path.join(fixture.environment.XDG_CONFIG_HOME, 'lazyseries');
+  const explicit = path.join(directory, 'explicit.json');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'config.yaml'), 'unrecognized', { mode: 0o600 });
+
+  const config = loadConfig({ path: explicit, environment: fixture.environment });
+
+  assert.deepEqual(JSON.parse(fs.readFileSync(explicit, 'utf8')), config);
 });
 
 test('automatic tooling policy resolves only contract providers and deterministic private toolpack overrides', () => {

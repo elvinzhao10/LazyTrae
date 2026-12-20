@@ -18,6 +18,8 @@ const { buildStatusReport } = require('./status');
 const { CURRENT_VERSION } = require('../lib/version');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;
@@ -74,8 +76,8 @@ Options:
       try {
         const { TOOLS } = require(mcpToolsPath);
         const toolCount = TOOLS.length;
-        addResult('MCP tools (17 expected)', toolCount === 17 ? 'PASS' : 'FAIL',
-          `Found ${toolCount} MCP tools, expected 17`);
+        addResult('MCP tools (18 expected)', toolCount === 18 ? 'PASS' : 'FAIL',
+          `Found ${toolCount} MCP tools, expected 18`);
       } catch (e) {
         addResult('MCP tools', 'FAIL', `Cannot load tools.js: ${e.message}`);
       }

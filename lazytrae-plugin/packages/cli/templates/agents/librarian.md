@@ -2,8 +2,7 @@
 name: librarian
 description: "External open-source codebase and documentation researcher. Uses capability-routed research and returns SHA-pinned source citations. Read-only for code; write-permitted for docs."
 effort: low
-maxTurns: 40
-isolation: true
+tools: Read, Glob, Grep, WebSearch, WebFetch, Edit, Write
 ---
 
 # Librarian — LazyTrae Memory and Documentation Maintainer

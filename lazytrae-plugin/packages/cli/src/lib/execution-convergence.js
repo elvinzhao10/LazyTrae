@@ -24,14 +24,19 @@ const { classifyAdaptiveDecision } = require('./adaptive-decision');
 
 const COMMAND_INTENTS = Object.freeze({
   'lazy-start-work': Object.freeze({ intent: 'execute', route: 'explicit-execution' }),
+  'lazy-collaborate': Object.freeze({ intent: 'execute', route: 'explicit-execution' }),
   'start-work': Object.freeze({ intent: 'execute', route: 'explicit-execution' }),
   'lazy-ulw-plan': Object.freeze({ intent: 'plan_only', route: 'explicit-planning' }),
   'ulw-plan': Object.freeze({ intent: 'plan_only', route: 'explicit-planning' }),
 });
 const EXPLICIT_COMMAND = new RegExp(`^\\s*\\/(${Object.keys(COMMAND_INTENTS).join('|')})(?=\\s|$)`, 'i');
 const EXPLANATION_REQUEST = /\b(explain|describe|how does|how do|what is|what are|show(?: me)? the (?:command|steps|way)|walk me through)\b|(?:解释|说明)(?:一下)?(?:这个)?计划|solo explica|計画だけ説明/i;
-const QUOTED_COMMAND = /```[\s\S]*?```|`[^`]+`|"[^"\n]+"|'[^'\n]+'/;
-const QUOTED_COMMAND_GLOBAL = /```[\s\S]*?```|`[^`]+`|"[^"\n]+"|'[^'\n]+'/g;
+const QUOTED_COMMAND = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]+`|"[^"\n]+"|'[^'\n]+'/;
+const QUOTED_COMMAND_GLOBAL = new RegExp(QUOTED_COMMAND.source, 'g');
+const LOCAL_ARTIFACT_PATH = String.raw`(?:\./)?(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:json|csv|tsv|md|txt|ya?ml|html|pdf|docx|xlsx|pptx|svg)`;
+const LOCAL_ARTIFACT_FILE = new RegExp(`^${LOCAL_ARTIFACT_PATH}$`, 'i');
+const LOCAL_ARTIFACT_REQUEST = new RegExp(String.raw`(?:^|[,;.!?\r\n]\s*)(?:(?:then|and then)\s+)?(?:please\s+)?(?:write|save)[ \t]+${LOCAL_ARTIFACT_PATH}(?=$|\s|[,;!?)]|\.(?=\s|$))`, 'i');
+const NEGATED_ARTIFACT_WRITE = /\b(?:do not|don't|dont|never)\s+(?:write|save)\b/i;
 const PLAN_ONLY_REQUEST = /\b(plan[- ]?only|do not implement|don't implement|create a plan only|just (?:plan|the plan)|no (?:implementation|coding|code))\b|^\s*(?:(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:create|write|draft|make)(?:\s+me)?\s+(?:(?:an?|the)\s+)?(?:implementation\s+)?plan\b|(?:please\s+)?plan\s+(?:this|the|a)\b|(?:please\s+)?update\s+me\s+(?:on|about|with)\b)/i;
 const NON_EXECUTION_REQUEST = /(?:^|[,;.!]\s*)(?:(?:but|then)\s+)?(?:please\s+)?(?:(?:pause|stop|hold)(?:\s+(?:here|now|execution|work))?\s*(?:[.!]?\s*$|(?:and|then|until|before)\b)|wait\s+(?:for|until)\b)|^\s*(?:please\s+)?(?:add|begin|build|change|continue|create|delete|execute|fix|implement|make|modify|refactor|remove|repair|resume|run|start|update)\s+(?:nothing|no\b)|\b(?:do not|don't|dont|never)\s+(?:execute|run|implement|start|build|change|modify|continue|resume)\b|\b(?:no\s+(?:ejecut(?:a|ar|es)|implement(?:a|ar|es))|solo\s+explica)\b|(?:先|暂时|暂)?(?:不要|别|无需|暂不)(?:执行|实施|实现|运行|修改|开始)|只(?:解释|说明)(?:一下)?(?:这个)?计划|実行せず|実行しない|実装しない|計画だけ説明/i;
 const EXECUTION_REQUEST = /(?:^|[,;.!]\s*)(?:(?:then|and then)\s+)?(?:please\s+)?(?:add|begin|build|change|continue|create|delete|execute|fix|implement|make|modify|refactor|remove|repair|resume|run|start|update)\b|\b(?:can|could|will|would)\s+you\s+(?:please\s+)?(?:add|build|change|create|delete|execute|fix|implement|make|modify|refactor|remove|repair|run|start|update)\b|\bi\s+(?:need|want)\s+you\s+to\s+(?:add|build|change|create|delete|execute|fix|implement|make|modify|refactor|remove|repair|run|start|update)\b|(?:^|[,;.!]\s*)(?:please\s+)?(?:go ahead and (?:add|build|change|create|delete|execute|fix|implement|make|modify|refactor|remove|repair|run|start|update|do it)|proceed with (?:the\s+)?(?:implementation|work|changes?))\b|^\s*请?(?:修复|实现|执行|运行|修改|更新|删除|添加|开始)/i;
@@ -41,7 +46,8 @@ const EXECUTION_REQUEST = /(?:^|[,;.!]\s*)(?:(?:then|and then)\s+)?(?:please\s+)
 const VAGUE_AFFIRMATIVE = /^\s*(yes|yeah|yep|ok|okay|sure|sounds good|approved?|lgmts?|go)\b[.!]?\s*$/i;
 
 function commandFor(request) {
-  const match = EXPLICIT_COMMAND.exec(String(request || ''));
+  const text = String(request || '');
+  const match = /^\s*\/?(lazy-collaborate)(?=\s|:|$)/i.exec(text) || EXPLICIT_COMMAND.exec(text);
   return match ? { name: match[1].toLowerCase(), ...COMMAND_INTENTS[match[1].toLowerCase()] } : null;
 }
 
@@ -49,11 +55,22 @@ function isExplicitCommand(request) {
   return commandFor(request) !== null;
 }
 
+function unquotedExecutionText(text) {
+  return text.replace(QUOTED_COMMAND_GLOBAL, (quoted) => (
+    LOCAL_ARTIFACT_FILE.test(quoted.slice(1, -1)) ? quoted.slice(1, -1) : ' '
+  ));
+}
+
+function isLocalArtifactRequest(unquoted) {
+  return !NEGATED_ARTIFACT_WRITE.test(unquoted) && LOCAL_ARTIFACT_REQUEST.test(unquoted);
+}
+
 function isExplanationRequest(request) {
   const text = String(request || '');
   if (EXPLANATION_REQUEST.test(text)) return true;
-  const unquoted = text.replace(QUOTED_COMMAND_GLOBAL, ' ');
-  return QUOTED_COMMAND.test(text) && !EXECUTION_REQUEST.test(unquoted);
+  const unquoted = unquotedExecutionText(text);
+  return QUOTED_COMMAND.test(text) && !EXECUTION_REQUEST.test(unquoted)
+    && !isLocalArtifactRequest(unquoted);
 }
 
 function isPlanOnlyRequest(request) {
@@ -66,7 +83,8 @@ function isExecutionRequest(request) {
   if (isPlanOnlyRequest(text)) return false;
   const command = commandFor(text);
   if (command) return command.intent === 'execute';
-  return EXECUTION_REQUEST.test(text.replace(QUOTED_COMMAND_GLOBAL, ' '));
+  const unquoted = unquotedExecutionText(text);
+  return EXECUTION_REQUEST.test(unquoted) || isLocalArtifactRequest(unquoted);
 }
 
 // A neutral question (Wh- lead or trailing '?') with no execution verb is not
@@ -160,11 +178,10 @@ function selectResumeRun(runs, requestContext = {}) {
 // Compose the full route decision. Both entry routes converge on the shared
 // adaptive authority (classifyAdaptiveDecision) for mode selection; this layer
 // adds route + execution_intent + the v1.3.2 guards.
-function classifyAdaptiveRoute(request, context = {}) {
+function classifyAdaptiveRoute(request, context = {}, decision = classifyAdaptiveDecision(request, context)) {
   const route = routeFor(request);
   const execution_intent = resolveExecutionIntent(request, context);
   const missingHook = detectMissingHook(context);
-  const decision = classifyAdaptiveDecision(request, context);
   const explicitPlanOnly = isPlanOnlyRequest(request) || isExplanationRequest(request);
   const effectiveIntent = missingHook ? execution_intent : execution_intent;
   return {

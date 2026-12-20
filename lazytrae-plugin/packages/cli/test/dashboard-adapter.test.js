@@ -480,16 +480,36 @@ test('execute rejects dirty worktrees, unknown criteria, blocked dependencies, a
 
 test('a source change during execution finishes the attempt but never verifies it', async () => {
   const root = gitRoot('dirty-run', { 'executor.js': EXECUTOR_TOUCH, 'verifier.js': VERIFIER_OK });
-  seedLoop(root, [makeGoal('goal-1')]);
+  seedLoop(root, [makeGoal('goal-1'), makeGoal('goal-2', { depends: ['goal-1'] })]);
   try {
     const result = await DASHBOARD_COMMAND.invoke(root, ['execute', 'goal-1', 'goal-1-c1', '--executor', 'executor.js', '--verifier', 'verifier.js']);
     assert.equal(result.status, 'finished');
     assert.equal(result.applicable, false);
     const snapshot = await SNAPSHOT.capture(root);
     const task = snapshot.snapshot.tasks[0];
-    assert.equal(task.execution, 'finished');
+    assert.equal(task.execution, 'not_started');
+    assert.equal(task.attempts[0].execution, 'finished');
     assert.equal(task.criteria[0].verification, 'unverified');
-    assert.notEqual(task.criteria[0].verification, 'verified');
+    fs.unlinkSync(path.join(root, 'touched-during-run.txt'));
+    await rejectsCode(DASHBOARD_COMMAND.invoke(root, ['execute', 'goal-2', 'goal-2-c1',
+      '--executor', 'executor.js', '--verifier', 'verifier.js']), 'DEPENDENCY_BLOCKED');
+    assert.equal((await SNAPSHOT.capture(root)).snapshot.tasks[0].criteria[0].verification, 'unverified');
+  } finally { dispose(root); }
+});
+
+test('tracked execution releases a dependent only after all required criteria pass', async () => {
+  const root = gitRoot('partial-goal', { 'executor.js': EXECUTOR_OK, 'verifier.js': VERIFIER_OK });
+  seedLoop(root, [makeGoal('goal-1', { criteria: [
+    { id: 'roster', scenario: 'Verify the roster', essential: true },
+    { id: 'capacity', scenario: 'Confirm capacity', essential: true },
+  ] }), makeGoal('goal-2', { depends: ['goal-1'] })]);
+  const run = (goal, criterion) => DASHBOARD_COMMAND.invoke(root, ['execute', goal, criterion,
+    '--executor', 'executor.js', '--verifier', 'verifier.js']);
+  try {
+    assert.equal((await run('goal-1', 'roster')).applicable, true);
+    await rejectsCode(run('goal-2', 'goal-2-c1'), 'DEPENDENCY_BLOCKED');
+    assert.equal((await run('goal-1', 'capacity')).applicable, true);
+    assert.equal((await run('goal-2', 'goal-2-c1')).applicable, true);
   } finally { dispose(root); }
 });
 
@@ -533,7 +553,7 @@ test('a cancelled execution records a cancelled attempt and a later dispatch can
 
 test('valid old evidence cannot verify a criterion after the plan changes', async () => {
   const root = gitRoot('stale-evidence', { 'executor.js': EXECUTOR_OK, 'verifier.js': VERIFIER_OK });
-  seedLoop(root, [makeGoal('goal-1')]);
+  seedLoop(root, [makeGoal('goal-1'), makeGoal('goal-2', { depends: ['goal-1'] })]);
   try {
     const first = await DASHBOARD_COMMAND.invoke(root, ['execute', 'goal-1', 'goal-1-c1', '--executor', 'executor.js', '--verifier', 'verifier.js']);
     assert.equal(first.status, 'finished');
@@ -547,8 +567,44 @@ test('valid old evidence cannot verify a criterion after the plan changes', asyn
     assert.equal(criterion.version, 2);
     assert.equal(criterion.requirement, 'Changed requirement');
     assert.notEqual(criterion.verification, 'verified');
+    assert.equal(after.snapshot.tasks[0].execution, 'not_started');
+    await rejectsCode(DASHBOARD_COMMAND.invoke(root, ['execute', 'goal-2', 'goal-2-c1',
+      '--executor', 'executor.js', '--verifier', 'verifier.js']), 'DEPENDENCY_BLOCKED');
     assert.deepEqual(criterion.history, [{ version: 1, requirement: 'Criterion for goal-1', result_ids: [first.attempt_id], scenarios: [] }]);
     assert.ok(after.snapshot.tasks[0].attempts.some(attempt => attempt.id === first.attempt_id));
+  } finally { dispose(root); }
+});
+
+test('unrelated edits preserve evidence and upstream edits reopen completed descendants', async () => {
+  const root = gitRoot('scoped-evidence', { 'executor.js': EXECUTOR_OK, 'verifier.js': VERIFIER_OK });
+  seedLoop(root, [makeGoal('source'), makeGoal('review', { depends: ['source'] }),
+    makeGoal('publish', { depends: ['review'] }), makeGoal('separate')]);
+  const run = goal => DASHBOARD_COMMAND.invoke(root, ['execute', goal, `${goal}-c1`,
+    '--executor', 'executor.js', '--verifier', 'verifier.js']);
+  const edit = async (goal, scope) => {
+    const { snapshot } = await SNAPSHOT.capture(root);
+    const result = await STATE.execute(root, planCommand(snapshot.project_id, snapshot.run_id, goal,
+      'amend_task', { scope }, snapshot.revision), ACTOR);
+    assert.equal(result.status, 'pending_agent');
+  };
+  try {
+    const source = await run('source');
+    assert.equal(source.applicable, true);
+    await edit('separate', 'Changed unrelated scope');
+    const { snapshot } = await SNAPSHOT.capture(root);
+    assert.equal(snapshot.tasks[0].criteria[0].verification, 'verified');
+    assert.equal(snapshot.tasks[0].criteria[0].current_attempt_id, source.attempt_id);
+    assert.equal(snapshot.tasks[0].attempts[0].plan_revision, source.plan_revision);
+    assert.equal((await run('review')).applicable, true);
+    assert.equal((await run('publish')).applicable, true);
+    assert.equal((await run('separate')).applicable, true);
+
+    await edit('source', 'Changed prerequisite scope');
+    const reopened = (await SNAPSHOT.capture(root)).snapshot.tasks;
+    assert.deepEqual(reopened.map(task => [task.execution, task.verification]), [
+      ['not_started', 'stale'], ['not_started', 'stale'], ['not_started', 'stale'], ['finished', 'verified'],
+    ]);
+    await rejectsCode(run('publish'), 'DEPENDENCY_BLOCKED');
   } finally { dispose(root); }
 });
 
@@ -739,6 +795,16 @@ test('dashboard service enforces loopback authentication and restarts on the sam
     assert.equal(credentialStat.mode & 0o077, 0, 'credential file must be owner-private');
     const credential = fs.readFileSync(credentialFile, 'utf8');
     assert.match(credential, /^[a-f0-9]{64}$/);
+    const open = cli(root, ['dashboard', 'open', '--port', String(port)]);
+    assert.equal(open.status, 0, open.stderr);
+    const { browser_routes: routes, ...opened } = JSON.parse(open.stdout);
+    assert.deepEqual(opened, identity);
+    assert.equal(routes.desktop.surface, 'tool-panel-browser');
+    assert.match(routes.desktop.open, /Agent task or IDE SOLO.*Tool Panel → Browser/);
+    assert.match(routes.desktop.open, /Agent start screen.*Open TRAE IDE.*Preview.*address bar/);
+    assert.equal(routes.web.surface, 'system-browser');
+    assert.equal(routes.cli.surface, 'system-browser');
+    assert.equal(open.stdout.includes(credential), false);
     assert.equal((await request(port, 'GET', '/api/snapshot')).status, 401);
     assert.equal((await request(port, 'GET', '/api/snapshot', { authorization: `Bearer ${'0'.repeat(64)}` })).status, 401);
     assert.equal((await request(port, 'POST', '/api/session', {
@@ -766,6 +832,7 @@ test('dashboard service enforces loopback authentication and restarts on the sam
     const statusIdentity = JSON.parse(status.stdout);
     assert.equal(statusIdentity.status, 'running');
     assert.equal(statusIdentity.identity.pid, identity.identity.pid);
+    assert.equal(statusIdentity.browser_routes, undefined);
     const stop = cli(root, ['dashboard', 'stop', '--port', String(port)]);
     assert.equal(stop.status, 0, stop.stderr);
     const stopped = JSON.parse(stop.stdout);

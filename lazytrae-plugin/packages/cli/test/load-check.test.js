@@ -13,7 +13,7 @@ function withFixture(prefix, callback) {
   }
 }
 
-test('load-check reports v1.4.1 package readiness separately from unverified IDE registration', () => {
+test('load-check reports v2.0.0 package readiness separately from unverified IDE registration', () => {
   withFixture('lazytrae-load-check-ready-', fixture => {
     const result = runCli(['load-check', '--host', 'ide'], { cwd: fixture });
 
@@ -30,7 +30,7 @@ test('load-check reports v1.4.1 package readiness separately from unverified IDE
   });
 });
 
-test('load-check help identifies the v1.4.1 package readiness check', () => {
+test('load-check help identifies the v2.0.0 package readiness check', () => {
   const result = runCli(['load-check', '--help']);
 
   assert.equal(result.status, 0, result.stdout);
@@ -86,7 +86,7 @@ test('load-check fails when lazytrae MCP command or args are malformed', () => {
 
     assert.equal(result.status, 1, result.stdout);
     assert.match(result.stdout, /FAIL LazyTrae MCP declaration: .*modified.*preserved/i);
-    assert.match(result.stdout, /CLI MCP ROUTE: CONFIGURATION JSON ONLY/);
+    assert.match(result.stdout, /CLI MCP ROUTE: TRAE CLI 2\.0/);
   });
 });
 
