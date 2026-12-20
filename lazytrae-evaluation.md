@@ -1,5 +1,7 @@
 # LazyTrae verification evidence
 
+[2.0 professional-work evaluation](docs/reference/evaluation-2.0.0.md) covers the post-release matched hosted benchmark and iterative delivery results.
+
 **Historical documentation snapshot: v1.3.3.**
 Historical v1.0.3 evidence below
 is retained as historical release evidence; it is not a current writer or a
