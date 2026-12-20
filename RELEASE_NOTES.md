@@ -1,3 +1,35 @@
+# LazyTrae v2.0.1
+
+This maintenance release corrects a concurrent transaction recovery race found in the main-branch CLI suite and retains the 2.0 workflow and contracts.
+
+## Eval-driven fixes
+
+- Acquire the run lock before inspecting or recovering journals. Concurrent identical event replay remains idempotent and conflicting events are rejected.
+- Detach released locks atomically before removing their contents.
+- Generate and publish a matching SHA-256 checksum for the release archive.
+
+## Measured efficiency
+
+No new speed claim is made for this patch. Earlier matched results are in the [2.0 professional-work evaluation](docs/reference/evaluation-2.0.0.md).
+
+## Host capability matrix
+
+The [2.0 compatibility guide](docs/reference/host-status-2.0.0.md) records earlier host observations. TRAE hosted authorization remains separate from package verification.
+
+## Migration and upgrade
+
+Use the verified v2.0.1 release archive or pinned source tag, preserving the previous package and receipts. See the [installation guide](docs/03-install-and-host-verification.md).
+
+## Known risks
+
+Current host activation still depends on the selected native client and authorized account.
+
+## Rollback
+
+Use the receipt-aware lifecycle rollback route. Retain project state and user settings.
+
+## Prior release notes
+
 # LazyTrae v2.0.0
 
 [2.0 professional-work evaluation](docs/reference/evaluation-2.0.0.md) covers the post-release matched hosted benchmark and iterative delivery results.

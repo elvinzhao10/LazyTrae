@@ -1,10 +1,10 @@
 # lazytrae-ai
 
-The current package version is v2.0.0; TRAE remains compatibility-only until fresh-session hosted authorization and native-host activation can be observed. Current CN documentation describes unified TRAE with Agent and IDE modes; the package retains version-specific adapters. The source repository audit is `docs/reference/platform-status-2026-10-27.md`.
+The current package version is v2.0.1; TRAE remains compatibility-only until fresh-session hosted authorization and native-host activation can be observed. Current CN documentation describes unified TRAE with Agent and IDE modes; the package retains version-specific adapters. The source repository audit is `docs/reference/platform-status-2026-10-27.md`.
 
 LazyTrae CLI — Trae-native workflow installer and runtime.
 
-The 2.0.0 package keeps automatic selection native and host handling
+The 2.0.1 package keeps automatic selection native and host handling
 advisory: a complete current task/loop/session identity may form a bounded
 context capsule, but `presented-to-host` remains `not-observed` until a real
 Trae session is observed. Init and sync preflight managed conflicts and retain

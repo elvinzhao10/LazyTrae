@@ -6,7 +6,7 @@
 verification gate, hook dispatcher, loop controls, team mode, model routing,
 tooling lifecycle, and the launcher for the local MCP server.
 
-The packaged baseline is `v2.0.0`.
+The packaged baseline is `v2.0.1`.
 
 ## ADAPTIVE HARNESS
 

@@ -1,6 +1,6 @@
 # Technical architecture guide
 
-## Start here for 2.0.0
+## Start here for 2.0.1
 
 [Host versions and observed compatibility](reference/host-status-2.0.0.md).
 
@@ -20,7 +20,7 @@ installation manual: each page names the executable boundary, the data it
 owns, and the evidence that constrains its behavior. Use the root
 [README](../README.md) for host directions.
 
-The current documentation release is [v2.0.0](../RELEASE_NOTES.md).
+The current documentation release is [v2.0.1](../RELEASE_NOTES.md).
 [Current platform status](reference/platform-status-2026-10-30.md) records the CN
 unified TRAE documentation and per-route evidence limits. Adaptive context guidance keeps native selection separate from advisory,
 unobserved host presentation.

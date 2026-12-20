@@ -163,7 +163,7 @@ function main({ dashboardOnly = false } = {}) {
     process.exit(0);
   });
 
-  process.stderr.write('LazyTrae MCP server v2.0.0 started\n');
+  process.stderr.write('LazyTrae MCP server v2.0.1 started\n');
 }
 
 // Run directly if executed as a script

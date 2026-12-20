@@ -132,7 +132,7 @@ test('Given 2.0 host-readiness documentation, when current release boundaries ar
 
   for (const relativePath of currentPaths) {
     const content = fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
-    const expectedVersion = relativePath === 'lazytrae-evaluation.md' ? /1\.3\.3/ : /2\.0\.0/;
+    const expectedVersion = relativePath === 'lazytrae-evaluation.md' ? /1\.3\.3/ : /2\.0\.1/;
     assert.match(content, expectedVersion, `${relativePath} must retain its current or historical release identity`);
     if (relativePath === 'README.md') {
       assertPublicSetupLinks(content, relativePath);
@@ -180,7 +180,7 @@ test('Given current 2.0 documentation references, when a linked Markdown or JSON
 test('Given maintainer documentation, when contributor verification guidance is checked, then it describes the current suite without unsupported source-tree readiness commands', () => {
   const packageAgents = fs.readFileSync(path.join(repositoryRoot, 'lazytrae-plugin', 'packages', 'cli', 'AGENTS.md'), 'utf8');
 
-  assert.match(packageAgents, /2\.0\.0/, 'CLI maintainer guidance must name the packaged baseline');
+  assert.match(packageAgents, /2\.0\.1/, 'CLI maintainer guidance must name the packaged baseline');
   assert.match(packageAgents, /broad Node test suite/i, 'CLI maintainer guidance must describe the current suite');
   assert.doesNotMatch(packageAgents, /v0\.13|250 LOC|Currently thin/i, 'CLI maintainer guidance must not retain stale constraints');
   assert.match(packageAgents, /node --test test\/documentation-regression\.test\.js/, 'CLI maintainer guidance must name a focused documentation check');

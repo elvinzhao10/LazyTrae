@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v2.0.0 — PostToolUse hook
+# LazyTrae v2.0.1 — PostToolUse hook
 # Records changes and emits advisory context.
 set -euo pipefail
 emit_context() {

@@ -1,10 +1,10 @@
 {
   "name": "@lazytrae/mcp-server",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "LazyTrae MCP server \u2014 exposes LazyTrae state and verification tools through Model Context Protocol",
   "main": "src/index.js",
   "dependencies": {
-    "lazytrae-ai": "2.0.0"
+    "lazytrae-ai": "2.0.1"
   },
   "bin": {
     "lazytrae-mcp": "src/index.js"
