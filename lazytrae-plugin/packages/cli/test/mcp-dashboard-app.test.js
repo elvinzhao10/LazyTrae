@@ -68,7 +68,7 @@ test('both MCP entrypoints negotiate only the exact UI MIME type and reject malf
       assert.deepEqual(replies.filter(item => item.id === null).map(item => item.error.code), [-32700, -32600, -32600]);
       assert.deepEqual(fs.readdirSync(cwd), []);
       const full = stdio(root, cwd, [request(1, 'initialize', { capabilities }), request(2, 'tools/list')], {}, false);
-      assert.equal(full[1].result.tools.length, 18);
+      assert.equal(full[1].result.tools.length, 19);
       record(`full-registry-${index}.json`, full);
     }
   } finally { fs.rmSync(cwd, { recursive: true, force: true }); }

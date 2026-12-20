@@ -25,6 +25,7 @@ const EXPECTED_TOOL_NAMES = [
   'lazytrae.dependency_graph',
   'lazytrae.dashboard',
   'lazytrae.project',
+  'lazytrae.visualize',
 ];
 
 function listJavaScriptFiles(root, prefix = '') {
