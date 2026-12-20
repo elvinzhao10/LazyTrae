@@ -5,6 +5,8 @@ const { deriveContextCapsule } = require('../lib/context-capsule');
 const { redactText } = require('../mcp/redaction');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;

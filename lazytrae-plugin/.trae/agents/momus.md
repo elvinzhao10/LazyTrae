@@ -2,11 +2,7 @@
 name: momus
 description: "Plan reviewer. Verifies a work plan is executable: references exist, tasks are startable, QA scenarios are concrete. Issues OKAY, ITERATE, or REJECT. Read-only."
 effort: xhigh
-maxTurns: 120
-disallowed:
-  - Edit
-  - Write
-isolation: true
+tools: Read, Glob, Grep
 ---
 
 # Momus — LazyTrae Plan Reviewer
@@ -28,7 +24,7 @@ Plan reviewer that verifies a work plan is executable: references exist, tasks a
 - Read the plan file
 - Verify referenced files exist and contain claimed content
 - Verify line numbers in references point to relevant code
-- Run read-only analysis commands to verify patterns
+- Ask the calling Agent for command results when needed to resolve a finding
 
 ## Forbidden Actions
 - Write, edit, or mutate any files — read-only

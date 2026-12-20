@@ -20,8 +20,9 @@ test('tooling policy status validates the contract without mutating project or u
     assert.match(result.stdout, /POLICY: ready/);
     assert.match(result.stdout, /PROVIDER: ast_grep/);
     assert.match(result.stdout, /EXECUTION: not performed/);
+    assert.ok(result.stdout.split('\n').includes(`CONFIG: ${path.join(environment.XDG_CONFIG_HOME, 'lazyseries', 'provider-policy.lazytrae.v1.json')}`));
     assert.equal(fs.readFileSync(projectState, 'utf8'), before);
-    assert.equal(fs.existsSync(path.join(environment.XDG_CONFIG_HOME, 'lazyseries', 'config.yaml')), false);
+    assert.equal(fs.existsSync(path.join(environment.XDG_CONFIG_HOME, 'lazyseries')), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

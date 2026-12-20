@@ -16,6 +16,8 @@ const { generateCandidate } = require('../lib/traecli-candidate');
 const { CURRENT_VERSION } = require('../lib/version');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;
@@ -34,7 +36,7 @@ Update managed templates and managed blocks.
 Options:
   --help, -h   Show this help message
   --check      Report stale, missing, orphaned, or modified generated assets without writing
-  --host <id>  Select the ide, work, or cli adapter manifest route
+  --host <id>  Select desktop (default), cli, or legacy-work
   --ide-probe <path>  Verified host-probe JSON authorizing the IDE Hook schema
   --global-hooks <path>  Explicit absolute global Hook config path; never guessed
 `);
@@ -74,7 +76,8 @@ Options:
   if (args.includes('--check')) {
     const result = checkProjectAssets(repoRoot);
     const candidate = host === 'cli' ? require('../lib/traecli-candidate').checkCandidate(repoRoot) : { issues: [] };
-    const issues = [...result.issues, ...candidate.issues];
+    const hookIssues = host === 'cli' ? require('../lib/traecli-hooks').checkCliHooks(repoRoot) : [];
+    const issues = [...result.issues, ...candidate.issues, ...hookIssues];
     if (issues.length === 0) {
       console.log('PASS receipt-owned host assets are current');
       return 0;
@@ -105,6 +108,7 @@ Options:
   }
   if (host === 'cli') {
     const candidate = generateCandidate(repoRoot);
+    summary.updated.push(require('../lib/traecli-hooks').installCliHooks(repoRoot));
     if (candidate.written.length > 0) summary.updated.push(`${candidate.written.length} TraeCode CLI candidate asset(s)`);
     else summary.skipped.push('TraeCode CLI candidate assets (no changes)');
   }

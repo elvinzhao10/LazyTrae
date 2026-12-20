@@ -1,18 +1,28 @@
 'use strict';
 const { portable, read } = require('./dashboard-state');
-const { source, assess } = require('./dashboard-proof');
+const { assess, hasRequiredEvidence } = require('./dashboard-proof');
 const { hash, safeRead, protectedPath, DashboardError } = require('./dashboard-files');
 async function capture(root, previous, expectedRunId) {
   const { createProjector, parseContract } = await portable('projection.mjs');
-  const { loop, input } = await read(root);
-  const identity = source(root);
-  input.source_revision = identity.head;
+  const { bindPlanRevision } = await portable('revision-compatibility.mjs');
+  const { loop, input, identity } = await read(root);
   if (previous) input.previous_cursor = parseContract('cursor', previous);
+  const appliesToPlan = bindPlanRevision(input);
+  const latest = new Map();
+  const tracked = new Set();
+  for (const attempt of loop.dashboard_attempts ?? []) {
+    latest.set(attempt.criterion_id, attempt);
+    tracked.add(attempt.task_id);
+  }
   const accepted = new Set();
   for (const goal of loop.goals) for (const criterion of goal.successCriteria) {
-    if (assess(root, loop, goal, criterion, identity)) accepted.add(criterion.id);
+    if (assess(root, loop, goal, criterion, latest.get(criterion.id), identity, appliesToPlan)) accepted.add(criterion.id);
   }
-  const project = createProjector({ completionApplies: (_proof, binding, criterion) => binding === input && accepted.has(criterion.id) });
+  const reopened = new Set(loop.goals.filter(goal => goal.status === 'complete' && tracked.has(goal.id)
+    && !hasRequiredEvidence(goal, criterion => accepted.has(criterion.id))).map(goal => goal.id));
+  for (const task of input.state.tasks) if (reopened.has(task.id)) task.status = 'pending';
+  const project = createProjector({ compatiblePlanRevision: (_binding, attempt) => appliesToPlan(attempt),
+    completionApplies: (_proof, binding, criterion) => binding === input && accepted.has(criterion.id) });
   const snapshot = project(input);
   if (expectedRunId !== undefined && snapshot.run_id !== expectedRunId) throw new DashboardError('RUN_BINDING_MISMATCH', 409);
   const evidence = [];

@@ -1,139 +1,88 @@
 ---
 name: lazy-verifier
-description: "Verification gate enforcement. Runs automated tests, captures Manual-QA evidence, and exercises adversarial scenarios. Use after implementation to verify that work meets acceptance criteria. Triggers: verify, run verification, check my work, run tests, QA my work."
+description: "Verify a deliverable with one independent relevant check; expand for risk or findings. Enforce the five evidence gates when formal completion is assigned."
 ---
 
-# verifier
+# Verify a deliverable
 
-Verification gate enforcement for LazyTrae. Runs automated verification, captures Manual-QA evidence, and exercises adversarial scenarios. This skill enforces the five LazyTrae evidence gates.
+Start with one independent check that can expose a material error in the
+requested deliverable. Exercise changed code, inspect a document against its
+sources and final export, or reproduce a relevant calculation in an analysis.
+Use existing current evidence after inspecting it. Expand for a finding,
+uncertainty, material risk, or an explicit requirement.
 
+Ordinary requests such as "verify this" or "check my work" need only the
+requested scope and available evidence. Return PASS/FAIL or inconclusive with
+the actual observable, evidence reference, and any blocker. Do not discover all
+toolchains, run unrelated suites, require a plan, or create loop/completion
+state for an ordinary check. An ordinary PASS does not complete a formal gate.
 
-## Purpose
+## Formal completion verification
 
-Verify that implementation work is complete and correct before claiming done. The verifier is the gatekeeper — it runs the checks, captures the evidence, and only passes when all criteria are met with concrete proof.
+A supplied DoneClaim or assigned completion gate uses all five gates below.
+Explicit plan and repository checks remain binding. Use a verifier independent
+of implementation; if required independence is unavailable, report the gap.
+Read the plan and criteria, changed artifact or files, current revision,
+`.lazytrae/evidence/`, and `.lazytrae/logs/start-work-ledger.jsonl` as relevant.
+Pass references in `TASK/DELTA/REFS/VERIFY`; inspect them on demand.
 
-## Required Context to Inspect
+1. **Plan reread:** Account for every assigned acceptance criterion. Runtime
+   criteria require a real entrypoint; stateful criteria also require an
+   observed before/after transition. Static inspection or success prose does
+   not prove runtime behavior.
+2. **Automated verification:** Run the tests, lint, typecheck, and build required
+   by the plan, repository, or changed boundary. Discover only applicable
+   checks. Run each safe plan command after its argv validation record shows
+   exactly one validation pass. Preserve exact invocation, output and exit
+   code; reuse a current independent receipt only when the gate permits it.
+   Do not repeat unchanged checks within a task. A missing required runner or
+   failed required check blocks PASS.
+3. **Manual-QA:** Reproduce each assigned scenario through its real surface:
+   HTTP response, terminal/CLI invocation, browser action, or final document
+   or data artifact. Record exact input, expected/actual result, PASS/FAIL and
+   a non-empty artifact. `--dry-run` and "looks correct" are not proof.
+4. **Adversarial QA:** Probe applicable classes: malformed input, prompt
+   injection, cancel/resume, stale state, dirty worktree, hung commands,
+   flaky tests, misleading output, repeated interruptions. Record results and
+   a reason for non-applicable classes when the assigned gate asks for them.
+5. **Cleanup:** Tear down only resources started for this verification and
+   record the receipt. Preserve caller files and unrelated work.
 
-- The plan file with acceptance criteria and QA scenarios.
-- The changed files (from git diff).
-- The project's test runner and lint configuration.
-- The project's build/typecheck commands.
-- The evidence directory: `.lazytrae/evidence/`.
-- The ledger file: `.lazytrae/logs/start-work-ledger.jsonl`.
+All five formal gates need evidence. A reasoned non-applicability finding for
+an unrelated check is not a substitute for a missing required result. A failure
+blocks completion; report its exact discrepancy for repair, then rerun the
+relevant scenario. If a required application cannot start, report FAIL.
 
-## Step-by-Step Procedure
+## Formal evidence and handoff
 
-### Gate 1: Plan Reread
+Write evidence only under `.lazytrae/evidence/` and append existing ledger
+records to `.lazytrae/logs/start-work-ledger.jsonl` when the active role permits.
+Otherwise return records to the caller for recording. Never edit product files
+to make verification pass. Preserve existing CLI/MCP completion and exit-code
+semantics; hooks are advisory and an ordinary review cannot bypass the gate.
 
-1. Re-read the plan file before claiming completion.
-2. Confirm every checkbox is accounted for.
-3. Verify every acceptance criterion is met.
-4. For runtime criteria, require a real entrypoint invocation and an observed before/after state transition. Static inspection or success prose is not runtime evidence.
-5. Record the confirmation.
+For an orchestrated task, create
+`.lazytrae/evidence/<work-id>/<task-id>.verification.md` with task identity,
+full HEAD, criteria, and `status: in-progress` before checks. Update it after
+checks and mark complete only when all required checks finish. Missing, empty,
+stale, or interrupted evidence cannot support formal completion. Retain
+revision-bound artifact hashes, independent actors, approved review, and all
+five current PASS review lanes when the completion contract requires them.
 
-### Gate 2: Automated Verification
+Return the existing formal report with exact evidence references:
 
-1. Run the project's test suite. All tests must pass (green).
-2. Run the project's linter. Zero new errors (pre-existing warnings OK).
-3. Run typecheck. Zero new errors.
-4. Run build (if applicable). Build must succeed.
-5. Record test output, lint results, build logs.
-6. Run each safe plan command only after its argv validation record shows exactly one validation pass; do not repeat unchanged checks within a task.
-
-### Gate 3: Manual-QA
-
-For each QA scenario in the plan:
-1. Execute the scenario through the specified channel:
-   - **HTTP**: `curl -i` against the live endpoint; capture status line + headers + body.
-   - **Terminal**: `the host terminal` with exact command; capture exit code + stdout/stderr.
-   - **Browser**: Trae Preview or browser automation; capture screenshot + action log.
-   - **CLI/D**ata: Execute the exact invocation; capture the observable result.
-2. Compare actual vs expected. Record PASS or FAIL.
-3. Capture the evidence artifact.
-
-Evidence must be concrete — a captured artifact, not a dry-run claim. `--dry-run`, printing the command, "should respond", and "looks correct" never count.
-
-### Gate 4: Adversarial QA
-
-Exercise edge cases, regression scenarios, and adversarial inputs:
-1. For each applicable adversarial class, run the specific probe.
-2. Adversarial classes:
-   - **Malformed input**: New input parsing → test with invalid, empty, boundary, special characters.
-   - **Prompt injection**: Untrusted external text → test with escape sequences, injection payloads.
-   - **Cancel/resume**: Resumable flows → test cancel mid-operation, resume from checkpoint.
-   - **Stale state**: Generated/cached artifacts → test with stale cache, expired data.
-   - **Dirty worktree**: Uncommitted files → test with modified but unstaged files.
-   - **Hung commands**: Long external commands → test timeout behavior.
-   - **Flaky tests**: Timing-sensitive tests → run multiple times, check for non-determinism.
-   - **Misleading output**: Log-based success → verify the actual observable, not just the log message.
-   - **Repeated interruptions**: Mid-operation interrupts → test signal handling, partial writes.
-3. Record each probed class with its observable result.
-4. Record each skipped class with a one-line not-applicable reason.
-
-### Gate 5: Cleanup
-
-1. Tear down all QA resources: server PIDs, tmux sessions, browser contexts, containers, temp files.
-2. Verify no QA assets are left running.
-3. Record cleanup receipts.
-
-## Allowed Edits
-
-- Write evidence files to `.lazytrae/evidence/`.
-- Append to `.lazytrae/logs/start-work-ledger.jsonl`.
-- Run verification commands (tests, lint, typecheck, build).
-- Execute curl commands, browser automation, terminal commands for Manual-QA.
-
-## Forbidden Behavior
-
-- Do NOT skip gates. All five must be exercised.
-- Do NOT claim PASS without running the check and reading the output.
-- Do NOT use `--dry-run` as completion evidence.
-- Do NOT claim a test suite is green without running it.
-- Do NOT skip adversarial QA classes that apply to the change.
-- Do NOT leave QA resources running after verification.
-
-## Verification Gates
-
-The verifier itself follows the five gates:
-1. **Plan reread**: All acceptance criteria verified.
-2. **Automated verification**: All checks run and green.
-3. **Manual-QA**: Real-surface proofs captured.
-4. **Adversarial QA**: All applicable classes probed.
-5. **Cleanup**: All resources torn down.
-
-## Failure Handling
-
-- If a test fails: record the failure, do NOT proceed to Manual-QA until fixed.
-- If a Manual-QA scenario fails: record the specific discrepancy, hand back to implementer.
-- If a quality gate is N/A (e.g., no security scanner configured): report `N/A` explicitly with reason.
-- If the app cannot be started: that is an immediate FAIL.
-
-## Output Format
-
-```
+```text
 VERIFICATION REPORT
-===================
-
 Plan: .lazytrae/plans/<plan-name>.md
 Overall Verdict: PASS | FAIL
-
-Gate 1 - Plan Reread: PASS
-Gate 2 - Automated Verification:
-  - Tests: PASS ({N} tests, 0 failed)
-  - Lint: PASS
-  - Typecheck: PASS
-  - Build: PASS
-Gate 3 - Manual-QA:
-  - Scenario 1: PASS (evidence: .lazytrae/evidence/...)
-  - Scenario 2: PASS (evidence: .lazytrae/evidence/...)
-Gate 4 - Adversarial QA:
-  - Class 1 (malformed input): PASS
-  - Class 2 (stale state): N/A - no cached artifacts
-Gate 5 - Cleanup: PASS (receipts: ...)
-
+Gate 1 - Plan Reread: PASS | FAIL (evidence: ...)
+Gate 2 - Automated Verification: PASS | FAIL (commands, exit codes, evidence: ...)
+Gate 3 - Manual-QA: PASS | FAIL (scenarios, evidence: ...)
+Gate 4 - Adversarial QA: PASS | FAIL (results and non-applicability reasons: ...)
+Gate 5 - Cleanup: PASS | FAIL (receipts: ...)
 Blocking Issues: [None] | [...]
 ```
 
-## Handoff Target
-
-After verification passes, hand off to `reviewer` for the Oracle/protocol review. If verification fails, hand back to `start-work` for fixes.
+After formal verification passes, hand off to `reviewer` for the assigned
+review. On failure, return to `start-work` for fixes. Ordinary checks end with
+the scoped result and do not automatically start another review workflow.

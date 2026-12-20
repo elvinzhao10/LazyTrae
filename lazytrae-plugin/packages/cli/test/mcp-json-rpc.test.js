@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
@@ -94,5 +96,35 @@ test('MCP returns JSON-RPC errors for malformed input without blocking later val
   assert.equal(responses[5].result.serverInfo.name, 'lazytrae-mcp');
   assert.equal(responses[6].id, 6);
   assert.equal(responses[6].error, undefined);
-  assert.equal(responses[6].result.tools.length, 17);
+  assert.equal(responses[6].result.tools.length, 18);
+});
+
+test('dashboard-only export binds the chosen project and advertises one tool without a full-plugin receipt', t => {
+  const fixture = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'lazytrae dashboard MCP '));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const selected = path.join(fixture, 'selected project');
+  const ambient = path.join(fixture, 'unrelated workspace');
+  fs.mkdirSync(selected);
+  fs.mkdirSync(ambient);
+  const launcher = path.join(CLI_ROOT, 'bin', 'lazytrae.js');
+  const options = { cwd: ambient, env: { ...process.env, LAZYTRAE_PROJECT_ROOT: ambient }, encoding: 'utf8' };
+  const exported = JSON.parse(execFileSync(process.execPath, [launcher, '--root', selected, 'mcp',
+    '--dashboard-only', '--print-config'], options));
+  assert.deepEqual(Object.keys(exported.mcpServers), ['lazytrae-dashboard']);
+  const server = exported.mcpServers['lazytrae-dashboard'];
+  assert.deepEqual(server.args.slice(1), ['--root', selected, 'mcp', '--dashboard-only']);
+  const requests = [
+    { id: 1, method: 'initialize' },
+    { id: 2, method: 'tools/list' },
+    { id: 3, method: 'tools/call', params: { name: 'lazytrae.project' } },
+  ];
+  const replies = execFileSync(server.command, server.args, { ...options, env: { ...options.env, PATH: path.join(fixture, 'empty-bin') }, timeout: 5000,
+    input: requests.map(request => JSON.stringify({ jsonrpc: '2.0', ...request })).join('\n') + '\n',
+  }).trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(server.command, process.execPath);
+  assert.equal(replies[0].result.serverInfo.name, 'lazytrae-dashboard-mcp');
+  assert.deepEqual(replies[1].result.tools.map(tool => tool.name), ['lazytrae.dashboard']);
+  assert.equal(replies[2].error.code, -32601);
+  assert.deepEqual(fs.readdirSync(selected), []);
+  assert.deepEqual(fs.readdirSync(ambient), []);
 });

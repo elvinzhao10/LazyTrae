@@ -129,12 +129,17 @@ test('safe untracked names beginning with two dots remain fingerprintable', (t) 
 
 test('non-Git directories have an unavailable revision fingerprint', (t) => {
   // Given: a real directory that is not inside a Git repository.
-  const revision = loadRevision();
+  const calls = [];
+  const revision = loadRevision((binary, args, options) => {
+    calls.push(args);
+    return childProcess.spawnSync(binary, args, options);
+  });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-revision-non-git-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   // When/Then: revision identity fails closed without manufacturing a digest.
   assert.deepEqual(revision.computeRevisionFingerprint(root), { status: 'unavailable', digest: null });
+  assert.deepEqual(calls, [['rev-parse', '--verify', 'HEAD']]);
 });
 
 test('timed-out git revision collection fails closed and passes a bounded timeout', (t) => {
@@ -152,7 +157,7 @@ test('timed-out git revision collection fails closed and passes a bounded timeou
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
   assert.deepEqual(revision.computeRevisionFingerprint(root), { status: 'unavailable', digest: null });
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 1);
   assert.equal(calls.every(call => call[0] === 'git'), true);
   assert.equal(calls.every(call => Number.isInteger(call[2].timeout)), true);
   assert.equal(calls.every(call => call[2].timeout > 0 && call[2].timeout <= 30_000), true);

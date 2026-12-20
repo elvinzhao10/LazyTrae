@@ -79,6 +79,13 @@ test('all active agent source mirrors, templates, and fresh installs remain self
       assert.equal(installed, template, `${name} was not installed from its template`);
       assert.doesNotMatch(template, ADVISORY_MODEL_ALIAS,
         `${name} ships an advisory model alias in Trae frontmatter`);
+      const header = template.split('---\n')[1];
+      assert.match(header, /^tools: [\w, ]+$/m, `${name} needs a TRAE tools string`);
+      assert.doesNotMatch(header, /^(?:disallowed|maxTurns|isolation):/m,
+        `${name} contains unsupported subagent fields`);
+      if (['explorer', 'metis', 'momus', 'sisyphus'].includes(name)) {
+        assert.match(header, /^tools: Read, Glob, Grep$/m, `${name} must stay read-only`);
+      }
       assert.doesNotMatch(template, LEGACY_AGENT_REFERENCE, `${name} retains legacy operational guidance`);
       assert.doesNotMatch(template, ABSENT_CONSUMER_DOCUMENT, `${name} links to documentation absent from consumer projects`);
     }

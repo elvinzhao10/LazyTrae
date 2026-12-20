@@ -5,7 +5,6 @@ const { classifyAdaptiveDecision, stableDigest } = require('./adaptive-decision'
 const { classifyAdaptiveRoute } = require('./execution-convergence');
 const {
   mapAdaptiveDecisionToSurfaces,
-  qualifyInstalledHost,
 } = require('./adaptive-mapping');
 const { computeRevisionFingerprint } = require('./adaptive-revision');
 const { writeAdaptiveSnapshot } = require('./adaptive-snapshot');
@@ -20,6 +19,8 @@ const {
   statePath,
 } = require('./loop-store');
 const { assertSafeRepoWritePath } = require('./path-boundary');
+
+const CONVERSATIONAL_PROMPT = /^(?:hi(?: there)?|hello(?: there)?|hey(?: there)?|good (?:morning|afternoon|evening)|thanks(?: a lot)?|thank you|你好|您好|早上好|下午好|晚上好|谢谢)[!.。！]*$/i;
 
 const ACTIVE_LOOP_STATES = new Set([
   'initializing', 'planning', 'active', 'verifying', 'reviewing', 'blocked', 'paused',
@@ -53,7 +54,9 @@ function safeLoop(repoRoot) {
   try {
     assertSafeRepoWritePath(repoRoot, statePath(repoRoot));
     const loop = loadLoop(repoRoot);
-    if (!loop || !ACTIVE_LOOP_STATES.has(loop.loop_state)) return { loop: null, warning: null };
+    if (!loop || !ACTIVE_LOOP_STATES.has(loop.loop_state)) {
+      return { loop: null, warning: null, allowsConversation: loop === null || ['idle', 'complete'].includes(loop?.loop_state) };
+    }
     loopArtifactPaths(loop);
     return { loop, warning: null };
   } catch (error) {
@@ -117,7 +120,7 @@ function dispatchStatus(decision, hostQualification, revisionFingerprint, persis
   return 'presented-to-host';
 }
 
-function processAdaptivePrompt({ repoRoot, prompt, context = {} }) {
+function processAdaptivePrompt({ repoRoot, prompt, context = {}, skipConversation = false }) {
   if (typeof prompt !== 'string' || prompt.trim().length === 0) {
     return { directive: malformedAdaptiveDirective(), warning: null };
   }
@@ -138,24 +141,19 @@ function processAdaptivePrompt({ repoRoot, prompt, context = {} }) {
     }
   }
   const initial = safeLoop(repoRoot);
-  const revisionFingerprint = computeRevisionFingerprint(repoRoot);
-  let host;
-  try {
-    host = qualifyInstalledHost(repoRoot);
-  } catch (error) {
-    host = { qualification: 'degraded', workflowSurfaces: [] };
-    initial.warning = initial.warning || error.message;
+  if (skipConversation && !freshness && initial.allowsConversation && CONVERSATIONAL_PROMPT.test(prompt.trim())) {
+    const directive = malformedAdaptiveDirective();
+    directive.dispatch = 'skipped:conversation';
+    directive.persistence = 'skipped:no-active-loop';
+    return { directive, warning: null };
   }
+  const revisionFingerprint = computeRevisionFingerprint(repoRoot);
   const scopeFingerprint = stableDigest({
     boundary: 'adaptive-intake',
     scope: context.scope || 'prompt-intake',
   });
   const nativeFingerprints = runtimeFingerprints(repoRoot, context);
   const priorSnapshot = initial.loop?.adaptive || null;
-  const routeDecision = classifyAdaptiveRoute(prompt, {
-    ...context,
-    priorExecutionIntent: initial.loop?.execution_intent,
-  });
   const decision = classifyAdaptiveDecision(prompt, {
     ...context,
     revisionFingerprint,
@@ -163,10 +161,17 @@ function processAdaptivePrompt({ repoRoot, prompt, context = {} }) {
     ...nativeFingerprints,
     priorSnapshot,
   });
+  const routeDecision = classifyAdaptiveRoute(prompt, {
+    ...context,
+    priorExecutionIntent: initial.loop?.execution_intent,
+  }, decision);
   const continuationStatus = priorSnapshot
     ? (decision.snapshot.decisionId === priorSnapshot.decisionId ? 'resumed' : 'reclassified')
     : 'fresh';
-  const mapping = mapAdaptiveDecisionToSurfaces(decision, { repoRoot });
+  const mapping = mapAdaptiveDecisionToSurfaces(decision, {
+    repoRoot,
+    onQualificationError(error) { initial.warning ||= error.message; },
+  });
   const workflowSurfaces = decision.explicitWorkflow
     ? [decision.explicitWorkflow]
     : mapping.workflow_surfaces;

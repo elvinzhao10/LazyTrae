@@ -38,9 +38,20 @@ async function invoke(root, args) {
     if (!settings.actor) throw new DashboardError('INVALID_ARGV');
     return project.init(root, settings);
   }
+  if (action === 'context') {
+    if (rest.length) throw new DashboardError('INVALID_ARGV');
+    return project.discover(root);
+  }
   if (action === 'read') {
     if (rest.length) throw new DashboardError('INVALID_ARGV');
     return project.read(root);
+  }
+  if (action === 'visualize') {
+    const settings = options(rest);
+    if (!settings.actor || !settings.projectId) throw new DashboardError('INVALID_ARGV');
+    const request = await readStdinJSON();
+    const result = await project.visualize(root, settings.projectId, request, settings.actor);
+    return { schema_version: 1, tool: 'visualize', result: { status: 'ok', ...result } };
   }
   if (action === 'command') {
     const settings = options(rest);
@@ -56,7 +67,7 @@ async function invoke(root, args) {
 
 async function run(args) {
   if (args.includes('--help') || !args.length) {
-    console.log('Usage: lazytrae project init --actor <id> [--project-id <id>]\n       lazytrae project read\n       lazytrae project command --actor <id> < command.json\nPersistent opt-in project record over the vendored family core. init is the only action that creates the record; read and command are inert typed not-initialized results before init. Native goal mapping: the record id is the Trae repository identity (trae:<sha256>) shared with the dashboard and the native loop.');
+    console.log('Usage: lazytrae project init --actor <id> [--project-id <id>]\n       lazytrae project read\n       lazytrae project context\n       lazytrae project visualize --actor <id> --project-id <id> < request.json\n       lazytrae project command --actor <id> < command.json\nPersistent opt-in project record over the vendored family core. init is the only action that creates the record; read and command are inert typed not-initialized results before init. Native goal mapping: the record id is the Trae repository identity (trae:<sha256>) shared with the dashboard and the native loop.');
     return 0;
   }
   try {

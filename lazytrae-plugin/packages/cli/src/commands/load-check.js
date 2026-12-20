@@ -6,7 +6,7 @@ const { inspectInitializeReceipt } = require('../lib/initialize-receipt');
 const { inspectHostProfile } = require('../lib/host-adapter-lifecycle');
 const { buildStatusReport } = require('./status');
 const { CURRENT_VERSION } = require('../lib/version');
-const { readHost } = require('../lib/host-route');
+const { HOST_OPTIONS, readHost } = require('../lib/host-route');
 const {
   formatHostMcpConfiguration,
   inspectCoreDeclaration,
@@ -18,7 +18,7 @@ const {
 
 const ARTIFACT_CONTRACT = Object.freeze({
   skills: [
-    'lazy-ast-grep', 'lazy-coding-agent-sessions', 'lazy-debugging', 'lazy-frontend', 'lazy-git-master',
+    'lazy-ast-grep', 'lazy-coding-agent-sessions', 'lazy-collaborate', 'lazy-debugging', 'lazy-frontend', 'lazy-git-master',
     'lazy-init-deep', 'lazy-lcx-report-bug', 'lazy-librarian', 'lazy-migration-planner', 'lazy-programming',
     'lazy-refactor', 'lazy-remove-ai-slops', 'lazy-reviewer', 'lazy-start-work', 'lazy-ulw-loop', 'lazy-ulw-plan',
     'lazy-verifier',
@@ -48,6 +48,8 @@ const ARTIFACT_CONTRACT = Object.freeze({
 });
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let directory = process.cwd();
   while (directory !== path.dirname(directory)) {
     if (fs.existsSync(path.join(directory, '.git'))) return directory;
@@ -78,22 +80,31 @@ function hookMappingFailures(repoRoot) {
     return { failures: probeGated ? [] : ['missing .trae/hooks.json'], ready: 0, pending: probeGated };
   }
 
-  let hooks;
+  let config;
   try {
-    hooks = JSON.parse(fs.readFileSync(hooksPath, 'utf8')).hooks;
+    config = JSON.parse(fs.readFileSync(hooksPath, 'utf8'));
   } catch (error) {
     return { failures: [`invalid JSON: ${error.message}`], ready: 0 };
   }
+  const hooks = config?.hooks;
   if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) {
     return { failures: ['missing hooks object'], ready: 0 };
   }
 
+  if (config.version !== undefined && config.version !== 1) {
+    return { failures: ['unsupported hooks schema version'], ready: 0 };
+  }
+
   const failures = Object.entries(ARTIFACT_CONTRACT.hookEvents).flatMap(([event, script]) => {
-    const expectedCommand = `bash "\${PROJECT_DIR}/.trae/hooks/${script}"`;
     const entries = hooks[event];
-    const valid = Array.isArray(entries) && entries.some(entry => (
-      entry && entry.type === 'command' && entry.command === expectedCommand
-    ));
+    const valid = Array.isArray(entries) && entries.some(entry => {
+      if (Array.isArray(entry?.hooks)) {
+        return entry.hooks.some(command => (command?.type ?? 'command') === 'command'
+          && command?.command === `bash "./.trae/hooks/${script}"`);
+      }
+      return config.version === undefined
+        && entry?.type === 'command' && entry.command === `bash "\${PROJECT_DIR}/.trae/hooks/${script}"`;
+    });
     return valid ? [] : [`${event} must invoke ${script}`];
   });
   return { failures, ready: Object.keys(ARTIFACT_CONTRACT.hookEvents).length - failures.length };
@@ -127,9 +138,15 @@ function mcpDeclarationResult(repoRoot, host) {
 
 function printHostRegistrationStatus(host, repoRoot) {
   if (host === 'ide') {
-    console.log('IDE registration: NOT VERIFIED. Package files are ready; reopen TraeCode to scan them.');
+    console.log('IDE registration: NOT VERIFIED. Package files are ready; open the project in TRAE’s IDE window to verify them.');
+    console.log('TRAE Agent window: use the Local MCP settings for a local task.');
+    console.log(`Export a project-bound dashboard connector: ${localCommand(repoRoot)} mcp --dashboard-only --print-config`);
   } else if (host === 'cli') {
-    console.log('CLI MCP ROUTE: CONFIGURATION JSON ONLY. No public TraeCode CLI MCP registration command is assumed; use the selected build\'s MCP settings flow.');
+    console.log('CLI MCP ROUTE: TRAE CLI 2.0. A trusted workspace can load the full connector from .trae/mcp.json.');
+    console.log('For dashboard-only setup in a fresh workspace, use `project init` and skip full `init`.');
+    console.log(`Export the one-tool connector: ${localCommand(repoRoot)} mcp --dashboard-only --print-config`);
+    console.log('Pass the single server object to `traecli mcp add-json <project-specific-name> <server-json>`, then check `traecli mcp get <name> --json`. Use a workspace without the project-level full connector for this route.');
+    console.log('The configuration below is the full connector for manual setup when project discovery is unavailable.');
   } else {
     console.log('WORK MCP ROUTE: OBSERVED PRERELEASE. After approval, paste the complete configuration into Settings → MCP; this is not a documented universal host contract.');
   }
@@ -154,7 +171,7 @@ function printInitializeReceiptStatus(repoRoot) {
 
 function run(args) {
   if (args.includes('--help') || args.includes('-h')) {
-    console.log(`Usage: lazytrae load-check [--host ide|work|cli]
+    console.log(`Usage: lazytrae load-check [--host ${HOST_OPTIONS}]
 
 Check v${CURRENT_VERSION} package readiness after initialization. This validates local files and
 configuration only; it does not claim that a host has registered or loaded them.

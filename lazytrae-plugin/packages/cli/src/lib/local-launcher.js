@@ -6,7 +6,7 @@ const {
 } = require('./local-command');
 const { CURRENT_VERSION: RELEASE_VERSION } = require('./version');
 
-const CORE_DESCRIPTION = 'LazyTrae state, evidence, handoff, and local context MCP server — exposes 17 tools including the dashboard management and project record tools and heuristic symbol/reference/docs/dependency helpers';
+const CORE_DESCRIPTION = 'LazyTrae state, evidence, handoff, and local context MCP server — exposes 18 tools including the dashboard management and project record tools and heuristic symbol/reference/docs/dependency helpers';
 const MANAGED_KEY = '_lazytrae';
 const MCP_JSON_BEGIN = 'LAZYTRAE_MCP_JSON_BEGIN';
 const MCP_JSON_END = 'LAZYTRAE_MCP_JSON_END';
@@ -55,13 +55,12 @@ function managedCoreServer(repoRoot) {
   });
 }
 
-function hostMcpConfiguration(repoRoot) {
+function hostMcpConfiguration(repoRoot, { dashboardOnly = false } = {}) {
   const server = managedCoreServer(repoRoot);
-  return {
-    mcpServers: {
-      lazytrae: { command: server.command, args: server.args },
-    },
-  };
+  const name = dashboardOnly ? 'lazytrae-dashboard' : 'lazytrae';
+  const args = dashboardOnly ? [...server.args, '--dashboard-only'] : server.args;
+  const command = dashboardOnly && server.command === 'node' ? process.execPath : server.command;
+  return { mcpServers: { [name]: { command, args } } };
 }
 
 function formatHostMcpConfiguration(repoRoot) {

@@ -84,7 +84,7 @@ async function execute(root, command, actor) {
       if (protectedPath(item.path)) throw new DashboardError('PROTECTED_SERVICE_ARTIFACT');
       if (item.sha256 !== hash(safeRead(root, item.path))) throw new DashboardError('REFERENCE_CHANGED');
     }
-    const next = reduceCommand({ ...runInput(root, loop, captureReviewSource), command, actor });
+    const next = reduceCommand({ ...runInput(root, loop, captureReviewSource(root)), command, actor });
     if (!next.replay) {
       loop.dashboard_history ??= [];
       loop.dashboard_history.push({ revision: loop.revision, command_id: command.command_id, run_id: loop.run_id,
@@ -108,13 +108,15 @@ async function read(root) {
     const store = readQueue(root);
     return reduceQueue({ action: 'read', store, project_id: projectId(root), revision: store.revision, actor: 'native-reader' }).store;
   });
-  return { loop, input: { ...runInput(root, loop, captureReviewSource),
+  const reviewContent = captureReviewSource(root);
+  const identity = source(root);
+  return { loop, identity, input: { ...runInput(root, loop, reviewContent, identity),
     queue: queue.plans, queue_revision: queue.revision, queue_acknowledgements: queue.commands.map(item => item.result) } };
 }
-function runInput(root, loop, captureReviewSource) {
+function runInput(root, loop, reviewContent, identity = source(root)) {
   return { project_id: projectId(root), run_id: loop.run_id, revision: loop.revision ?? 0,
-    plan_revision: loop.plan_revision ?? 0, state: state(loop), source_revision: source(root).head,
-    plan_digest: hash(loop.goals.map(planHash).join('\n')), review_content_sha256: captureReviewSource(root),
+    plan_revision: loop.plan_revision ?? 0, state: state(loop), source_revision: identity.head,
+    plan_digest: hash(loop.goals.map(planHash).join('\n')), review_content_sha256: reviewContent,
     sources: [{ id: 'trae-native', kind: 'runtime', generation: `${loop.run_id}:${loop.dashboard_ledger_generation ?? 0}`,
       text: (loop.dashboard_events ?? []).map(event => JSON.stringify(event)).join('\n') + ((loop.dashboard_events ?? []).length ? '\n' : '') }] };
 }

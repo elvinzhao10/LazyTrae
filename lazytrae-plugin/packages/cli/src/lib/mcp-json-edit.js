@@ -51,7 +51,7 @@ function propertySpans(content, key, start, end) {
     let valueStart = colon + 1;
     while (valueStart < end && /\s/.test(content[valueStart])) valueStart += 1;
     const endOfValue = valueEnd(content, valueStart, end);
-    if (token === key) spans.push({ valueStart, valueEnd: endOfValue });
+    if (token === key) spans.push({ keyStart: index, valueStart, valueEnd: endOfValue });
     index = endOfValue;
   }
   return spans;
@@ -91,4 +91,23 @@ function replaceManagedEntry(content, server) {
   return insertProperty(content, root, 'mcpServers', `{\n    "lazytrae": ${value}\n  }`);
 }
 
-module.exports = { assertUniqueManagedEntry, replaceManagedEntry };
+function removeManagedEntries(content, keys) {
+  for (const key of keys) {
+    const { root } = managedSpans(content);
+    if (!root) break;
+    const spans = propertySpans(content, key, root.valueStart, root.valueEnd);
+    if (spans.length > 1) throw new Error(`Duplicate ${key} entries in .trae/mcp.json; repair the file before retrying init/sync.`);
+    if (spans.length === 0) continue;
+    let { keyStart, valueEnd } = spans[0];
+    while (/\s/.test(content[valueEnd])) valueEnd += 1;
+    if (content[valueEnd] === ',') valueEnd += 1;
+    else {
+      while (/\s/.test(content[keyStart - 1])) keyStart -= 1;
+      if (content[keyStart - 1] === ',') keyStart -= 1;
+    }
+    content = content.slice(0, keyStart) + content.slice(valueEnd);
+  }
+  return content;
+}
+
+module.exports = { assertUniqueManagedEntry, removeManagedEntries, replaceManagedEntry };

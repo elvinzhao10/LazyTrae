@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v1.4.1 — PreToolUse hook
+# LazyTrae v2.0.0 — PreToolUse hook
 # Warns on write-before-read and destructive git commands.
 # Provide git-bash MCP guidance and ulw-loop goal-budget protection.
 # Always exits 0 — never blocks a session.
@@ -28,9 +28,10 @@ process.stdin.on('end',()=>{
 });" 2>/dev/null || true)
 
 # Write-before-read detection
+context=""
 EDIT_WRITE_TOOLS="write|edit|multiedit|multi_edit|apply_patch|Write|Edit|MultiEdit|delete_files|DeleteFile"
 if echo "$tool_name" | grep -qiE "^($EDIT_WRITE_TOOLS)$" 2>/dev/null; then
-  echo "[LazyTrae] PreToolUse: Edit/write operation '${tool_name}' detected. Ensure target file was read first."
+  context="[LazyTrae] PreToolUse: Edit/write operation detected. Ensure target file was read first."
 fi
 
 # Destructive git command detection
@@ -42,9 +43,16 @@ process.stdin.on('end',()=>{
   try{const j=JSON.parse(d);process.stdout.write(j.command||j.cmd||'')}catch(e){}
 });" 2>/dev/null || true)
   if echo "$cmd" | grep -qiE '(push[[:space:]]+(-f|--force)|reset[[:space:]]+--hard|clean[[:space:]]+-f|branch[[:space:]]+-D|checkout[[:space:]]+--[[:space:]]|restore[[:space:]]+\.)' 2>/dev/null; then
-    echo "[LazyTrae] WARNING: Destructive git command detected: ${cmd}"
-    echo "[LazyTrae] Verify this is intentional before proceeding."
+    context="[LazyTrae] WARNING: Destructive git command detected. Verify this is intentional before proceeding."
   fi
+fi
+
+if [ -n "$context" ]; then
+  printf '%s' "$context" | node -e '
+let context="";
+process.stdin.on("data",chunk=>context+=chunk);
+process.stdin.on("end",()=>process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:context}})+"\n"));
+' || true
 fi
 
 exit 0

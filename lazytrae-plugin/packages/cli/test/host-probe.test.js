@@ -127,15 +127,15 @@ test('host probe preserves every typed capability outcome from a validated JSON 
   });
 });
 
-test('host probe recognizes IDE and Work identities without upgrading readiness', () => {
+test('host probe recognizes unified desktop and legacy Work identities without upgrading readiness', () => {
   withTemporaryDirectory(root => {
     // Given: absolute executables identifying the IDE and Work product surfaces.
-    const ide = writeExecutable(root, 'Trae', "printf 'TraeCode 3.1.0 region=china edition=individual\\n'");
+    const ide = writeExecutable(root, 'Trae', "printf 'TRAE 3.4.32 region=china edition=individual\\n'");
     const work = writeExecutable(root, 'TraeWork', "printf 'TraeWork 5.0.0 region=global edition=enterprise\\n'");
 
     // When: each selected host is introspected through the same safe command.
-    const ideResult = runCli(['host-probe', '--host', 'ide', '--executable', ide, '--expected-sha256', digest(ide), '--json']);
-    const workResult = runCli(['host-probe', '--host', 'work', '--executable', work, '--expected-sha256', digest(work), '--json']);
+    const ideResult = runCli(['host-probe', '--host', 'desktop', '--executable', ide, '--expected-sha256', digest(ide), '--json']);
+    const workResult = runCli(['host-probe', '--host', 'legacy-work', '--executable', work, '--expected-sha256', digest(work), '--json']);
 
     // Then: host, region, and edition are classified while readiness remains pending.
     const ideReport = JSON.parse(ideResult.stdout);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v1.4.1 — Dynamic rule matching (companion to post-tool-use.sh)
+# LazyTrae v2.0.0 — Dynamic rule matching (companion to post-tool-use.sh)
 # Extracts file types from changed files and reminds about relevant rules.
 # Match rules by file extension and path.
 # Always exits 0 — never blocks a session.
@@ -23,7 +23,7 @@ for f in $(echo "$changed_files" | tr ';;' '\n'); do
         rule_name=$(basename "$rule_file" .md)
         [ "$rule_name" = "lazytrae" ] && continue
         if grep -q "^pattern:" "$rule_file" 2>/dev/null; then
-          pattern=$(grep "^pattern:" "$rule_file" | sed 's/^pattern:\s*//')
+          pattern=$(grep "^pattern:" "$rule_file" | sed 's/^pattern:[[:space:]]*//')
           echo "$basename_f" | grep -qiE "$pattern" 2>/dev/null && matched_rules="$matched_rules $rule_name"
         fi
         echo "$rule_name" | grep -qiE "($ext)" 2>/dev/null && matched_rules="$matched_rules $rule_name"

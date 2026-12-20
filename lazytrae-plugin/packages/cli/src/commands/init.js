@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { copyRepoDir, copyRepoFileIfChanged, ensureRepoDir, writeRepoFile } = require('../lib/templates');
 const { appendManagedGitignoreBlock } = require('../lib/managed-gitignore');
-const { localLauncherContext, materializeGuidance } = require('../lib/local-launcher');
+const { localCommand, localLauncherContext, materializeGuidance } = require('../lib/local-launcher');
 const { preflightMcpDeclaration, updateMcpDeclaration } = require('../lib/mcp-declaration');
 const { RECEIPT_PATH, installProjectAssets } = require('../lib/project-assets');
 const { ensureToolingState } = require('../lib/tooling-state');
@@ -17,6 +17,8 @@ const { inspectManagedBlocks } = require('../lib/managed-blocks');
 const { CURRENT_VERSION } = require('../lib/version');
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (true) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;
@@ -35,7 +37,7 @@ Install LazyTrae into the current repo.
 
 Options:
   --help, -h   Show this help message
-  --host <id>  Run the final load check for ide, work, or cli
+  --host <id>  Select desktop (default), cli, or legacy-work
   --ide-probe <path>  Verified host-probe JSON authorizing the IDE Hook schema
   --global-hooks <path>  Explicit absolute global Hook config path; never guessed
   --skills-dir <path>  Override TraeWork's global skills directory with --host work
@@ -136,11 +138,13 @@ Options:
     // declaration is on disk (updated/unchanged) — not for protected or conflict paths.
     if (host === 'ide' && (mcpUpdate.status === 'updated' || mcpUpdate.status === 'unchanged')) {
       console.log('\nMCP host opt-in required (Trae):');
-      console.log('  Project-level MCP is OFF by default. Enable it in Trae:');
+      console.log('  In the TRAE IDE window, project-level MCP is OFF by default:');
       console.log('    Settings → MCP → turn ON "Enable project-level MCP" → confirm the popup dialog.');
       console.log('  Trust warning: only load .trae/mcp.json from a workspace whose files you trust;');
       console.log('  untrusted workspace configs can run unexpected commands when the server starts.');
-      console.log('  This tool wrote the declaration only — it does not toggle the host setting or start the server.');
+      console.log('  In the TRAE Agent window, use Settings → MCP → Local → Add → Manually add.');
+      console.log(`  Export a project-bound dashboard connector: ${localCommand(repoRoot)} mcp --dashboard-only --print-config`);
+      console.log('  The declaration is ready. Host registration and connection still need verification.');
     }
   } catch (e) {
     summary.skipped.push(`.trae/mcp.json (copy failed: ${e.message})`);
@@ -255,6 +259,7 @@ Options:
 
   if (!process.exitCode && host === 'cli') {
     const candidate = generateCandidate(repoRoot);
+    summary.created.push(require('../lib/traecli-hooks').installCliHooks(repoRoot));
     summary.created.push(`${candidate.written.length} TraeCode CLI candidate asset(s)`);
   }
 

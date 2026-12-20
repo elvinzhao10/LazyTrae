@@ -10,4 +10,5 @@ test/*
 !test/work-mcp-declaration.test.js
 !test/mcp-declaration-safety.test.js
 !test/test-helpers.js
+!test/quality-gate-fixture.js
 !test/temp-fixture-cleanup.js

@@ -257,6 +257,45 @@ async function init(root, options = {}) {
   return runTransaction(root, 'project-record', prepare);
 }
 
+// Discover the already-bound native identity and accepted source metadata only.
+// Unlike the full read, this never observes sources or enters a transaction.
+async function discover(root) {
+  let state;
+  try { state = JSON.parse(safeRead(root, STATE_PATH)); }
+  catch (error) {
+    if (error.code === 'ENOENT') return notInitialized('project.context');
+    throw new DashboardError('PROJECT_DISCOVERY_UNAVAILABLE');
+  }
+  await assertState(state);
+  assertOwnRuntime(state);
+  assertProjectBinding(state, projectId(root));
+  if (state.repository_key !== repositoryKey(root)) throw new DashboardError('FOREIGN_PROJECT');
+  const { assertProjectRegistry } = await portable('contract.mjs');
+  let registry;
+  try { registry = JSON.parse(safeRead(root, REGISTRY_PATH, SOURCE_LIMIT)); }
+  catch { throw new DashboardError('PROJECT_DISCOVERY_UNAVAILABLE'); }
+  assertProjectRegistry(registry);
+  if (registry.project_id !== state.project_id || registry.repository_key !== state.repository_key || registry.runtime !== RUNTIME) {
+    throw new DashboardError('FOREIGN_PROJECT');
+  }
+  return { schema_version: 1, status: 'ok', operation: 'project.context', initialized: true,
+    project_id: state.project_id, revision: state.revision,
+    sources: state.sources.map(({ id, path, role, revision, accepted_sha256 }) => ({ id, path, role, revision, accepted_sha256 })),
+    plans: state.plans.map(plan => ({ id: plan.id, title: plan.title, source_id: plan.source.source_id })) };
+}
+
+async function visualize(root, projectId, request, actor) {
+  const { visualizeProject } = await portable('source-edit/visualize.mjs');
+  return visualizeProject({ projectId, request,
+    discover: async () => {
+      const bound = await discover(root);
+      if (!bound.initialized) throw new DashboardError('PROJECT_NOT_INITIALIZED');
+      return bound;
+    },
+    readSource: sourceId => readSource(root, sourceId, projectId),
+    execute: command => execute(root, command, actor, projectId) });
+}
+
 async function read(root, expectedProjectId) {
   const state = loadState(root);
   if (!state) return notInitialized('project.read');
@@ -333,5 +372,5 @@ async function execute(root, command, actor, expectedProjectId) {
   return runTransaction(root, 'project-record', prepare);
 }
 
-module.exports = { detectRepoRoot, notInitialized, init, read, readSource, execute, isInitialized: root => loadState(root) !== null,
+module.exports = { detectRepoRoot, notInitialized, init, read, discover, visualize, readSource, execute, isInitialized: root => loadState(root) !== null,
   STATE_PATH, REGISTRY_PATH, RUNTIME, nativeGoalMap, repositoryKey };

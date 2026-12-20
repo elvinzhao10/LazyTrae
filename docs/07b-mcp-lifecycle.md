@@ -19,7 +19,7 @@ sequenceDiagram
 
 ## Declaration is not connection
 
-`packages/cli/templates/mcp.json` is copied or merged by `init` into a project declaration when the destination is writable under policy. It names one executable core server and seven disabled placeholders. TraeWork still requires manual MCP registration; TraeCode CLI requires its own registration command. A declaration in either location proves configuration content, not a launched connection.
+`init` and `sync` write the managed core server into the project declaration when the destination is writable. They remove exact obsolete LazyTrae placeholders and preserve caller entries. A trusted TRAE CLI 2.0 workspace can read the project declaration. Legacy TraeWork uses manual registration.
 
 ## Core server and optional declarations
 

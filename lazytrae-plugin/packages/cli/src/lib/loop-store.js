@@ -5,6 +5,8 @@ const { assertSafeRepoWritePath } = require('./path-boundary');
 const { recoverTransactions, runTransaction } = require('./state-transaction');
 
 function detectRepoRoot() {
+  const explicitRoot = require('./project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git')) || fs.existsSync(path.join(dir, '.lazytrae'))) return dir;

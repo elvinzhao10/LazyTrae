@@ -31,7 +31,11 @@ function main() {
     return;
   }
   const root = readRoot(args);
-  if (root) process.chdir(root);
+  if (root) {
+    process.chdir(root);
+    require('../src/lib/project-root-binding').bindProjectRoot(root);
+    if (args[0] === 'mcp') process.env.LAZYTRAE_PROJECT_ROOT = root;
+  }
   process.argv = [process.execPath, __filename, ...args];
   require('../src/index.js');
 }

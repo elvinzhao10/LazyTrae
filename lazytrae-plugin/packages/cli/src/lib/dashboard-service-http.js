@@ -7,7 +7,7 @@ const { portable, execute, read: readRun, state: runState } = require('./dashboa
 const { read: readProject, readSource: readProjectSource, execute: executeProjectCommand } = require('./project-state');
 const { authentication, checkRequest, readBody } = require('./dashboard-service-auth');
 const { capture: nativeCapture, evidence: nativeEvidence } = require('./dashboard-snapshot');
-const { hash, safeRead, DashboardError: ServiceError } = require('./dashboard-files');
+const { hash, safeRead, protectedPath, DashboardError: ServiceError } = require('./dashboard-files');
 const capture = (options, cursor) => nativeCapture(options.projectRoot, cursor, options.runId);
 const evidence = (options, id) => nativeEvidence(options.projectRoot, id, options.runId);
 const projectPortable = name => import(pathToFileURL(resolve(__dirname, '../../shared/project', name)).href);
@@ -17,14 +17,16 @@ async function projectHealth() {
   return collectPackageHealth({ runtime: 'LazyTrae', pluginRoot: resolve(__dirname, '../../../..'), packageVersion: require('../../package.json').version,
     capabilities: { browser: 'available', project_platform: 'available', project_source_editing: 'available', project_telemetry: 'available', context_copy: 'available' } });
 }
-async function projectTelemetry(options) {
+async function projectTelemetry(options, snapshot) {
   const { runtimeTelemetry, attachCostHistory } = await import(pathToFileURL(resolve(__dirname, '../../shared/dashboard/adapters/telemetry.mjs')).href);
-  const project = requireInitialized(await readProject(options.projectRoot, options.projectId)).snapshot;
+  const project = snapshot ?? requireInitialized(await readProject(options.projectRoot, options.projectId)).snapshot;
   let run = null; let error = null;
   try { if (options.runId) run = (await capture(options)).snapshot; }
   catch (failure) { error = failure.code ?? 'RUN_READ_FAILED'; }
-  return attachCostHistory(runtimeTelemetry(project, run, error), { runtime: 'LazyTrae',
+  const { readNativeWorkers } = await portable('adapters/native-workers.mjs');
+  const telemetry = await attachCostHistory(runtimeTelemetry(project, run, error), { runtime: 'LazyTrae',
     readFile: (reference, limit) => safeRead(options.projectRoot, reference, limit) });
+  return { ...telemetry, native_workers: await readNativeWorkers(options.projectRoot, '.lazytrae/logs/native-workers.jsonl', safeRead) };
 }
 function decodeCursor(value) {
  if (value === undefined) return null;
@@ -37,10 +39,36 @@ const assets = new Map(assetManifest.assets.map(asset => [asset.route, [asset.fi
 const projectSourceRoute = /^\/api\/project\/sources\/((?:[A-Za-z0-9._:@-]|%[0-9A-Fa-f]{2}){1,768})$/;
 const security = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'", connection: 'close' };
-function send(response, value, status = 200) {
+async function sendProject(response, request, value, readTelemetry) {
+  const view = request.headers['x-dashboard-project-view'];
+  if (view !== 'overview' && view !== 'poll') return send(response, value);
+  const { project } = value;
+  const sources = project.sources.map(source => ({
+    ...source, observation: { ...source.observation, observed_at: undefined },
+  }));
+  const stable = { ...value, project: { ...project, sources } };
+  const validator = request.headers['if-none-match'] ?? '';
+  if (view === 'poll') return send(response, stable, 200, validator);
+  let telemetry;
+  try { telemetry = await readTelemetry(); }
+  catch (error) { telemetry = { unavailable: true, code: projectFailure(error)?.code ?? 'TELEMETRY_READ_FAILED' }; }
+  try { return send(response, { ...stable, telemetry: telemetry ? { ...telemetry, observed_at: undefined } : telemetry }, 200, validator); }
+  catch (error) {
+    if (error?.code !== 'RESPONSE_LIMIT') throw error;
+    return send(response, value);
+  }
+}
+function send(response, value, status = 200, ifNoneMatch) {
   const bytes = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value));
   if (bytes.length > 8 * 1024 * 1024) throw new ServiceError('RESPONSE_LIMIT', 503);
-  response.writeHead(status, { ...security, 'content-type': 'application/json', 'content-length': bytes.length });
+  const etag = ifNoneMatch === undefined ? null : '"' + hash(bytes) + '"';
+  if (etag && (ifNoneMatch === '*' || ifNoneMatch.split(',').some(candidate => candidate.trim().replace(/^W\//, '') === etag))) {
+    response.writeHead(304, { ...security, etag });
+    response.end();
+    return;
+  }
+  response.writeHead(status, { ...security, ...(etag ? { etag } : {}),
+    'content-type': 'application/json', 'content-length': bytes.length });
   response.end(bytes);
 }
 function projectFailure(error) {
@@ -79,12 +107,16 @@ async function projectEvidence(options) {
   const index = await buildArtifactIndex(options.projectRoot, { snapshot: project.snapshot });
   return evidenceFixture({ index, snapshot: project.snapshot });
 }
-async function projectEvidencePreview(options, artifactId) {
+async function projectEvidencePreview(options, request) {
+  const { isArtifactPreviewRequest, renderRegisteredPreview } = await projectPortable('artifacts/registered-preview.mjs');
+  if (!isArtifactPreviewRequest(request)) throw new ServiceError('INVALID_ARTIFACT_ID');
   const project = requireInitialized(await readProject(options.projectRoot, options.projectId));
+  if (request.registered) return renderRegisteredPreview(options.projectRoot, project.snapshot,
+    { artifactId: request.artifact_id, safeRead, protectedPath });
   const { buildArtifactIndex } = await projectPortable('artifacts/index.mjs');
   const { renderArtifactPreview } = await projectPortable('artifacts/preview.mjs');
   const index = await buildArtifactIndex(options.projectRoot, { snapshot: project.snapshot });
-  const entry = index.entries.find(candidate => candidate.id === artifactId);
+  const entry = index.entries.find(candidate => candidate.id === request.artifact_id);
   if (!entry) throw new ServiceError('UNKNOWN_ARTIFACT', 404);
   return renderArtifactPreview(options.projectRoot, entry, { readFile: async (_root, relative, limit) => {
     const bytes = safeRead(options.projectRoot, relative, limit);
@@ -110,9 +142,10 @@ async function listen(options, control) {
       if (closing || active >= 8) throw new ServiceError('SERVICE_BUSY', 503);
       active += 1;
       try {
-        if (request.method === 'GET' && assets.has(request.url)) {
+        const asset = request.url?.startsWith('/?') ? '/' : request.url;
+        if (request.method === 'GET' && assets.has(asset)) {
           if (!options.assetRoot) throw new ServiceError('UI_UNAVAILABLE', 503);
-          const [name, type] = assets.get(request.url); const bytes = await safeRead(options.assetRoot, name, 1024 * 1024);
+          const [name, type] = assets.get(asset); const bytes = await safeRead(options.assetRoot, name, 1024 * 1024);
           response.writeHead(200, { ...security, 'content-type': type, 'content-length': bytes.length }); response.end(bytes); return;
         }
         if (request.method === 'POST' && request.url === '/api/session') {
@@ -146,14 +179,14 @@ async function listen(options, control) {
         if (request.method === 'GET' && request.url === '/api/project') {
           try {
             const native = requireInitialized(await readProject(options.projectRoot, options.projectId));
-            send(response, { project: native.snapshot, native_loop: native.native_loop });
+            await sendProject(response, request, { project: native.snapshot, native_loop: native.native_loop }, () => projectTelemetry(options, native.snapshot));
           }
           catch (error) { throw projectFailure(error); }
           return;
         }
         const detailRoute = { '/api/project/architecture': projectArchitecture,
           '/api/project/git': projectGit, '/api/project/evidence': projectEvidence, '/api/project/health': projectHealth,
-          '/api/project/telemetry': projectTelemetry }[request.url];
+          '/api/project/telemetry': options => projectTelemetry(options) }[request.url];
         if (request.method === 'GET' && detailRoute) {
           try { send(response, await detailRoute(options, actor)); }
           catch (error) { throw projectFailure(error); }
@@ -192,18 +225,14 @@ async function listen(options, control) {
         }
         if (request.method === 'POST' && request.url === '/api/project/evidence/preview') {
           const requestBody = await readBody(request);
-          if (!requestBody || typeof requestBody !== 'object' || Array.isArray(requestBody)
-            || Object.keys(requestBody).length !== 1 || typeof requestBody.artifact_id !== 'string'
-            || !/^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,255}$/.test(requestBody.artifact_id)) {
-            throw new ServiceError('INVALID_ARTIFACT_ID');
-          }
-          try { send(response, await projectEvidencePreview(options, requestBody.artifact_id)); }
+          try { send(response, await projectEvidencePreview(options, requestBody)); }
           catch (error) { throw projectFailure(error); }
           return;
         }
         if (request.method === 'GET' && ['/api/snapshot', '/api/updates'].includes(request.url)) {
           if (options.runId === null) throw new ServiceError('RUN_NOT_BOUND', 409);
-          send(response, await capture(options, decodeCursor(request.headers['x-dashboard-cursor']))); return;
+          send(response, await capture(options, decodeCursor(request.headers['x-dashboard-cursor'])), 200,
+            request.headers['if-none-match'] ?? ''); return;
         }
         if (request.method === 'GET' && /^\/api\/evidence\/[a-f0-9]{64}$/.test(request.url)) {
           if (options.runId === null) throw new ServiceError('RUN_NOT_BOUND', 409);
@@ -238,7 +267,19 @@ async function listen(options, control) {
   server.maxConnections = 32; server.headersTimeout = 3000; server.requestTimeout = 3000; server.keepAliveTimeout = 1;
   server.on('connection', socket => { sockets.add(socket); socket.setTimeout(5000, () => socket.destroy()); socket.on('close', () => sockets.delete(socket)); });
   server.on('clientError', (_error, socket) => { socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(options.port, '127.0.0.1', resolve); });
+  const bind = port => new Promise((resolve, reject) => {
+    const onError = error => { server.off('listening', onListening); reject(error); };
+    const onListening = () => { server.off('error', onError); resolve(); };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, '127.0.0.1');
+  });
+  try {
+    await bind(options.recoveryPort ?? options.port);
+  } catch (error) {
+    if (options.recoveryPort === undefined || error.code !== 'EADDRINUSE') throw error;
+    await bind(options.port);
+  }
   origin = `http://127.0.0.1:${server.address().port}`;
   control.identity.port = server.address().port;
   async function close() {

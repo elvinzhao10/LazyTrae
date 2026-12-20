@@ -53,10 +53,8 @@ models; it does not establish a global catalog or availability.
 
 ## Core MCP versus optional declarations
 
-The base `.trae/mcp.json` contains eight declarations: one executable local
-`lazytrae` core server and seven disabled placeholders (`grep_app`, `context7`,
-`filesystem`, `git`, `playwright`, `ast_grep`, and `lsp`). Only the core server
-has the 15-tool contract, and it exposes those tools after a host connection.
+The base `.trae/mcp.json` contains the executable local `lazytrae` server.
+The host sees its 18 tools after connecting.
 They cover state and plan reads; evidence recording; task completion and
 blockers; review requests; handoff; parity; heuristic symbol, reference, and
 definition lookup; detected diagnostics; local documentation lookup; and a

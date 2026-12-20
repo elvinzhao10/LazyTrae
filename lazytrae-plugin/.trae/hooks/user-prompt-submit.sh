@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LazyTrae v1.4.1 — UserPromptSubmit hook
+# LazyTrae v2.0.0 — UserPromptSubmit hook
 # Detects ulw/ultrawork keywords, ulw-loop steering, and context-pressure markers.
 # Detect ultrawork triggers, ulw-loop steering, and rule reinjection needs.
 # Always exits 0 — never blocks a session.
@@ -41,6 +41,59 @@ if [ ! -t 0 ]; then
   fi
 fi
 
+read_hook_prompt() {
+  node -e '
+const fs = require("node:fs");
+const [inputFile, mode] = process.argv.slice(1);
+function readEvent() {
+  if (!inputFile) return null;
+  try {
+    return JSON.parse(fs.readFileSync(inputFile, "utf8"));
+  } catch (_) { return null; }
+}
+function promptFromEvent(event) {
+  const prompt = event?.prompt || event?.user_prompt || "";
+  return typeof prompt === "string" ? prompt : "";
+}
+function nativeAdvisory(directive) {
+  if (directive.dispatch === "blocked:approval-required") {
+    return "LazyTrae: Obtain explicit approval before taking the gated actions.";
+  }
+  if (directive.dispatch !== "presented-to-host") return "";
+  const guidance = [];
+  if (directive.workflowSurfaces.length) guidance.push("Use " + directive.workflowSurfaces.join(", then ") + ".");
+  if (directive.explicitPlanOnly || directive.explicitWorkflow === "lazy-ulw-plan") {
+    guidance.push("Stop before implementation.");
+  }
+  if (directive.verificationLevel) guidance.push("Use " + directive.verificationLevel + " verification.");
+  return guidance.length ? "LazyTrae: " + guidance.join(" ") : "";
+}
+const event = readEvent();
+if (mode === "validate") {
+  try {
+    const lines = fs.readFileSync(0, "utf8").split(/\r?\n/).filter(Boolean);
+    const directive = JSON.parse(lines[0]).lazytraeAdaptive;
+    if (lines.length !== 1 || directive?.kind !== "workflow-decision") process.exit(1);
+    const native = event?.hook_event_name === "UserPromptSubmit";
+    if (directive.dispatch === "blocked:malformed-input" && !native) {
+      process.stdout.write("malformed");
+    } else {
+      const additionalContext = native ? nativeAdvisory(directive) : "";
+      const output = native ? JSON.stringify(additionalContext ? {
+        hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext },
+      } : {}) : lines[0];
+      process.stdout.write(output + "\n" + promptFromEvent(event));
+    }
+  } catch (_) {
+    process.exit(1);
+  }
+} else {
+  process.stdout.write(promptFromEvent(event));
+}
+' "$input_file" "$1"
+}
+
+prompt=""
 if [ "${LAZYTRAE_ADAPTIVE_EMITTED:-0}" != "1" ]; then
   launcher=__LAZYTRAE_RELEASE_LAUNCHER__
   launcher=$(node -e '
@@ -55,25 +108,28 @@ try {
     && stat.isFile() && !stat.isSymbolicLink()
     && fs.realpathSync(candidate)===candidate
     && packageJson.name==="lazytrae-ai"
-    && packageJson.version==="1.4.1";
+    && packageJson.version==="2.0.0";
   if(valid) process.stdout.write(candidate);
 } catch (_) {}
 ' "$launcher" 2>/dev/null || true)
   if [ -n "$launcher" ]; then
     if [ -n "$input_file" ]; then
-      if adaptive_output=$(LAZYTRAE_ADAPTIVE_ONLY=1 node "$launcher" --root "$REPO_ROOT" hook user-prompt-submit < "$input_file"); then :; else adaptive_output=""; fi
+      if adaptive_output=$(LAZYTRAE_ADAPTIVE_ONLY=1 LAZYTRAE_CONVERSATION_SKIP=1 node "$launcher" --root "$REPO_ROOT" hook user-prompt-submit < "$input_file"); then :; else adaptive_output=""; fi
     else
-      if adaptive_output=$(LAZYTRAE_ADAPTIVE_ONLY=1 node "$launcher" --root "$REPO_ROOT" hook user-prompt-submit "$@"); then :; else adaptive_output=""; fi
+      if adaptive_output=$(LAZYTRAE_ADAPTIVE_ONLY=1 LAZYTRAE_CONVERSATION_SKIP=1 node "$launcher" --root "$REPO_ROOT" hook user-prompt-submit "$@"); then :; else adaptive_output=""; fi
     fi
-    if adaptive_stop=$(printf '%s' "$adaptive_output" | node -e '
-let data="";process.stdin.on("data",chunk=>data+=chunk);process.stdin.on("end",()=>{try{const lines=data.split(/\r?\n/).filter(Boolean);const value=JSON.parse(lines[0]);const directive=value.lazytraeAdaptive;if(lines.length!==1||directive?.kind!=="workflow-decision"){process.exitCode=1;return}process.stdout.write(directive.dispatch==="blocked:malformed-input"?"malformed":"1")}catch(_){process.exitCode=1}});
-'); then
-      printf '%s\n' "$adaptive_output"
-      if [ "$adaptive_stop" = "malformed" ]; then
+    if [ "$adaptive_output" = '{"lazytraeNoAdvisory":"conversation"}' ]; then
+      exit 0
+    fi
+    if adaptive_result=$(printf '%s' "$adaptive_output" | read_hook_prompt validate); then
+      if [ "$adaptive_result" = "malformed" ]; then
+        printf '%s\n' "$adaptive_output"
         exit 0
       fi
-      if [ "$adaptive_stop" = "1" ]; then
-        adaptive_suppress_legacy="1"
+      printf '%s\n' "${adaptive_result%%$'\n'*}"
+      adaptive_suppress_legacy="1"
+      if [[ "$adaptive_result" == *$'\n'* ]]; then
+        prompt="${adaptive_result#*$'\n'}"
       fi
     else
       printf '%s\n' "$fallback"
@@ -83,17 +139,8 @@ let data="";process.stdin.on("data",chunk=>data+=chunk);process.stdin.on("end",(
     printf '%s\n' "$fallback"
     exit 0
   fi
-fi
-
-# Extract prompt from hook event JSON
-prompt=""
-if [ -n "$input_file" ]; then
-  prompt=$(node -e "
-let d='';
-process.stdin.on('data',c=>d+=c);
-process.stdin.on('end',()=>{
-  try{const j=JSON.parse(d);process.stdout.write(j.prompt||j.user_prompt||'')}catch(e){}
-});" < "$input_file" 2>/dev/null || true)
+elif [ -n "$input_file" ]; then
+  prompt=$(read_hook_prompt legacy 2>/dev/null || true)
 fi
 
 # Merge with possible command-line argument
@@ -154,7 +201,7 @@ if echo "$prompt" | grep -qiE "($CONTEXT_MARKERS)" 2>/dev/null; then
   if [ -x "$RECOVERY" ]; then
     bash "$RECOVERY" mark "context-pressure marker in UserPromptSubmit" >/dev/null 2>&1 || true
   else
-    echo "[LazyTrae] Context pressure detected. Recovery helper missing."
+    echo "[LazyTrae] Context pressure detected. Recovery helper missing." >&2
   fi
 fi
 

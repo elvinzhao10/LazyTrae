@@ -7,7 +7,8 @@ const { chooseCredentialReference, decryptCredential, encryptCredential, readVer
 
 const CONTRACT_PATH = path.resolve(__dirname, '..', '..', 'contracts', 'automatic-tooling-contract.v1.json');
 const CONTRACT_DIGEST_PATH = `${CONTRACT_PATH}.sha256`;
-const CONFIG_NAME = 'config.yaml';
+const CONFIG_NAME = 'provider-policy.lazytrae.v1.json';
+const LEGACY_CONFIG_NAME = 'config.yaml';
 const APPROVALS_NAME = 'approvals.json';
 const CONFIG_DEFAULT = Object.freeze({ selection: {}, priority: [], endpoints: {}, credential_refs: {} });
 const MODES = new Set(['automatic', 'ask-once', 'always-ask']);
@@ -23,7 +24,7 @@ function dataHome(environment = process.env) {
 }
 
 function defaultConfigPath(environment) {
-  return path.join(configHome(environment), 'lazyseries', CONFIG_NAME);
+  return configTarget({ environment }).pathname;
 }
 
 function defaultApprovalPath(environment) {
@@ -36,7 +37,7 @@ function defaultToolpackPath(environment) {
 
 function assertUserConfigHome(environment) {
   const home = configHome(environment);
-  if (fs.existsSync(home) && fs.lstatSync(home).isSymbolicLink()) throw new Error('refusing symlinked policy directory ancestor');
+  if (fs.lstatSync(home, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('refusing symlinked policy directory ancestor');
 }
 
 function safeFile(pathname) {
@@ -55,7 +56,7 @@ function ensurePrivateDirectory(directory) {
 
 function writePrivate(pathname, value) {
   ensurePrivateDirectory(path.dirname(pathname));
-  if (fs.existsSync(pathname)) safeFile(pathname);
+  if (fs.lstatSync(pathname, { throwIfNoEntry: false })) safeFile(pathname);
   const temporary = `${pathname}.${process.pid}.${crypto.randomUUID()}.tmp`;
   const descriptor = fs.openSync(temporary, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY, 0o600);
   try {
@@ -102,27 +103,62 @@ function validateConfig(value) {
   return config;
 }
 
-function loadConfig(options = {}) {
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isPythonPolicy(value) {
+  if (!isRecord(value) || Object.keys(value).length !== 3 || value.schema_version !== 1
+    || !isRecord(value.credentials) || !Array.isArray(value.approvals)) return false;
+  const credentialPatterns = [
+    /^env:\/\/[A-Z][A-Z0-9_]*$/,
+    /^keychain:\/\/com\.lazyseries\.(?:lazybuddy|lazyqoder|lazykimi|lazyzcode|lazydeepseek)\.credential\.[A-Za-z0-9_.-]+\/v1$/,
+    /^aesgcm:v1:keychain:\/\/[A-Za-z0-9._/-]+:[A-Za-z0-9_-]+$/,
+  ];
+  return Object.values(value.credentials).every(reference =>
+    typeof reference === 'string' && credentialPatterns.some(pattern => pattern.test(reference)))
+    && value.approvals.every(entry => isRecord(entry) && Object.keys(entry).length === 6
+      && ['workspace', 'capability', 'provider', 'digest'].every(key => typeof entry[key] === 'string')
+      && ['allow', 'deny'].includes(entry.decision) && ['once', 'workspace', 'deny'].includes(entry.scope));
+}
+
+function configTarget(options) {
   assertUserConfigHome(options.environment);
-  const pathname = options.path || defaultConfigPath(options.environment);
-  if (!fs.existsSync(pathname)) {
-    const config = validateConfig(CONFIG_DEFAULT);
-    writePrivate(pathname, `${JSON.stringify(config, null, 2)}\n`);
-    return config;
+  if (options.path) return { pathname: options.path };
+  const directory = path.join(configHome(options.environment), 'lazyseries');
+  const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
+  if (stat && !stat.isDirectory()) throw new Error('refusing unsafe or symlinked policy directory');
+  const pathname = path.join(directory, CONFIG_NAME);
+  if (fs.lstatSync(pathname, { throwIfNoEntry: false })) return { pathname };
+
+  const legacy = path.join(directory, LEGACY_CONFIG_NAME);
+  if (!fs.lstatSync(legacy, { throwIfNoEntry: false })) return { pathname };
+  const config = readJson(legacy, 'legacy policy config');
+  if (isPythonPolicy(config)) return { pathname };
+  if (!isRecord(config) || !Object.keys(config).every(key => Object.hasOwn(CONFIG_DEFAULT, key))) {
+    throw new Error('unrecognized legacy policy schema');
   }
-  return validateConfig(readJson(pathname, 'policy config'));
+  return { pathname: legacy, config: validateConfig(config) };
+}
+
+function loadConfig(options = {}) {
+  const { pathname, config } = configTarget(options);
+  if (config) return config;
+  if (fs.lstatSync(pathname, { throwIfNoEntry: false })) return validateConfig(readJson(pathname, 'policy config'));
+  const initial = validateConfig(CONFIG_DEFAULT);
+  writePrivate(pathname, `${JSON.stringify(initial, null, 2)}\n`);
+  return initial;
 }
 
 function readConfig(options = {}) {
-  assertUserConfigHome(options.environment);
-  const pathname = options.path || defaultConfigPath(options.environment);
-  return fs.existsSync(pathname) ? validateConfig(readJson(pathname, 'policy config')) : validateConfig(CONFIG_DEFAULT);
+  const { pathname, config } = configTarget(options);
+  return config || (fs.lstatSync(pathname, { throwIfNoEntry: false }) ? validateConfig(readJson(pathname, 'policy config')) : validateConfig(CONFIG_DEFAULT));
 }
 
 function saveConfig(config, options = {}) {
-  assertUserConfigHome(options.environment);
   const valid = validateConfig(config);
-  writePrivate(options.path || defaultConfigPath(options.environment), `${JSON.stringify(valid, null, 2)}\n`);
+  const { pathname } = configTarget(options);
+  writePrivate(pathname, `${JSON.stringify(valid, null, 2)}\n`);
   return valid;
 }
 

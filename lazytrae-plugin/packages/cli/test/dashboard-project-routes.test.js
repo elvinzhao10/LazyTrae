@@ -7,14 +7,32 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const test = require('node:test');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 
 const DASHBOARD = require('../src/commands/dashboard');
 const SERVICE = require('../src/lib/dashboard-service-lifecycle');
+const { handleDashboard } = require('../src/mcp/handlers-dashboard');
 const NATIVE_STATE = require('../src/lib/dashboard-state');
 const LOOP_STORE = require('../src/lib/loop-store');
 const PROJECT = require('../src/lib/project-state');
 
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
+
+test('macOS sandbox fallback preserves the process start identity', {
+  skip: process.platform !== 'darwin' || !fs.existsSync('/usr/bin/sandbox-exec') || !fs.existsSync('/usr/bin/ruby'),
+}, async () => {
+  const modulePath = require.resolve('../src/lib/dashboard-service-identity');
+  const { started } = require(modulePath);
+  const expected = await started(process.pid);
+  assert.ok(expected);
+  const lookup = `const { started } = require(${JSON.stringify(modulePath)});
+    Promise.all([started(${process.pid}), started(2147483647)]).then(ids => console.log(JSON.stringify(ids)));`;
+  const { stdout } = await promisify(execFile)('/usr/bin/sandbox-exec', [
+    '-p', '(version 1) (allow default) (deny network-outbound)', process.execPath, '-e', lookup,
+  ], { timeout: 5000 });
+  assert.deepEqual(JSON.parse(stdout), [expected, null]);
+});
 
 function fixture() {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-project-http-')));
@@ -329,28 +347,36 @@ test('initialized project starts its signed dashboard before a native loop exist
 test('project-only and a native run named project-only retain separate signed service identities', async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lazytrae-project-binding-')));
   const projectId = NATIVE_STATE.projectId(root);
-  const assetRoot = path.resolve(__dirname, '../shared/dashboard/ui');
-  const projectOptions = { projectRoot: root, projectId, runId: null, assetRoot };
-  const runOptions = { projectRoot: root, projectId, runId: 'project-only', assetRoot };
   let projectLive; let runLive;
   try {
     await PROJECT.init(root, { projectId });
-    projectLive = await SERVICE.lifecycle('start', projectOptions);
     const loop = LOOP_STORE.defaultLoop();
     loop.run_id = 'project-only';
     loop.loop_state = 'active';
     loop.goals = [{ id: 'goal-1', title: 'Namespace regression', objective: 'Keep receipt identities separate',
       status: 'pending', priority: 0, depends_on: [], successCriteria: [] }];
     LOOP_STORE.saveLoop(root, loop);
-    runLive = await SERVICE.lifecycle('start', runOptions);
+    runLive = await DASHBOARD.invoke(root, ['open']);
+    projectLive = handleDashboard(root, { action: 'open', project_only: true });
+    assert.equal(projectLive.browser_routes.desktop.surface, 'tool-panel-browser');
+    assert.match(projectLive.browser_routes.desktop.agent_handoff, /same-machine.*already available.*stop at the Connect form/);
+    assert.equal(projectLive.browser_routes.web.agent_handoff, undefined);
+    assert.equal(projectLive.browser_routes.cli.agent_handoff, undefined);
+    const status = await DASHBOARD.invoke(root, ['status', '--port', String(projectLive.identity.port), '--project-only']);
+    assert.deepEqual(status.identity, projectLive.identity);
+    assert.equal(status.browser_routes, undefined);
+    assert.throws(() => handleDashboard(root, { action: 'status', project_only: 'true' }), /INVALID_DASHBOARD_ARGUMENTS/);
+    assert.throws(() => handleDashboard(root, { action: 'snapshot', project_only: true }), /INVALID_DASHBOARD_ARGUMENTS/);
+    await assert.rejects(DASHBOARD.invoke(root, ['status', '--project-only', '--project-only']),
+      error => error.code === 'INVALID_ARGV');
     assert.notEqual(projectLive.credential_file, runLive.credential_file);
     assert.notEqual(projectLive.identity.instance, runLive.identity.instance);
     assert.notEqual(projectLive.identity.port, runLive.identity.port);
     assert.equal(projectLive.identity.runId, null);
     assert.equal(runLive.identity.runId, 'project-only');
   } finally {
-    if (runLive) await SERVICE.lifecycle('stop', { ...runOptions, port: runLive.identity.port });
-    if (projectLive) await SERVICE.lifecycle('stop', { ...projectOptions, port: projectLive.identity.port });
+    if (projectLive) assert.equal(handleDashboard(root, { action: 'stop', project_only: true }).cleanup, 'verified-absent');
+    if (runLive) assert.equal((await DASHBOARD.invoke(root, ['stop'])).cleanup, 'verified-absent');
     fs.rmSync(root, { recursive: true, force: true });
   }
 });

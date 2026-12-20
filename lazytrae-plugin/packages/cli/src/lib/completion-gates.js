@@ -6,6 +6,8 @@ const { assessCompletion } = require('./completion-assessment');
 const PACKAGE_VERSION = require('../../package.json').version;
 
 function detectRepoRoot() {
+  const explicitRoot = require('./project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let dir = process.cwd();
   while (dir !== path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, '.git'))) return dir;

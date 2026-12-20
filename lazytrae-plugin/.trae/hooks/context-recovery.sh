@@ -44,42 +44,57 @@ function recoveryText(state) {
   ].join('\n');
 }
 
-const { runTransaction } = require(path.join(repoRoot, '.trae/hooks/runtime/state-transaction'));
-runTransaction(repoRoot, 'sessions', () => {
-  const data = readJson(sessionsPath);
-  const state = normalize(data);
-  const now = new Date().toISOString();
-
-  if (action === 'mark') {
-    const hash = rulesHash(repoRoot);
-    state.post_compact_recovery_needed = true;
-    state.last_compaction_at = now;
-    state.recovery_detected_at = now;
-    state.recovery_reason = reason;
-    state.last_injected_rules_hash = hash;
-    state.compaction_count += 1;
-    appendEvent(state, { at: now, action: 'marked', reason, last_injected_rules_hash: hash });
-    data.revision = (data.revision || 0) + 1;
-    console.log('[LazyTrae] Context pressure detected. Post-compact recovery flag set.');
-  } else if (action === 'recover' || action === 'recover-if-needed') {
-    if (state.post_compact_recovery_needed !== true) {
-      if (action === 'recover') console.log('[LazyTrae] No post-compact recovery pending.');
-      return { members: [{ path: sessionsPath, content: JSON.stringify(data, null, 2) + '\n' }] };
-    }
-    console.log(recoveryText(state));
-    state.post_compact_recovery_needed = false;
-    state.post_compact_recovered_at = now;
-    appendEvent(state, {
-      at: now,
-      action: 'recovered',
-      reason: state.recovery_reason || reason,
-      last_injected_rules_hash: state.last_injected_rules_hash || rulesHash(repoRoot),
-    });
-    data.revision = (data.revision || 0) + 1;
-  } else {
-    console.error(`Unknown context recovery action: ${action}`);
-    throw new Error('Unknown context recovery action');
+const { readTransaction, runTransaction } = require(path.join(repoRoot, '.trae/hooks/runtime/state-transaction'));
+if (action === 'recover' || action === 'recover-if-needed') {
+  const pending = readTransaction(repoRoot, 'sessions', () =>
+    readJson(sessionsPath)?.compaction_state?.post_compact_recovery_needed === true);
+  if (!pending) {
+    if (action === 'recover') console.log('[LazyTrae] No post-compact recovery pending.');
+    process.exit(0);
   }
-  return { members: [{ path: sessionsPath, content: JSON.stringify(data, null, 2) + '\n' }] };
-});
+}
+const noRecovery = Symbol('recovery already processed');
+try {
+  const report = runTransaction(repoRoot, 'sessions', () => {
+    const data = readJson(sessionsPath);
+    const state = normalize(data);
+    const now = new Date().toISOString();
+    let report;
+
+    if (action === 'mark') {
+      const hash = rulesHash(repoRoot);
+      state.post_compact_recovery_needed = true;
+      state.last_compaction_at = now;
+      state.recovery_detected_at = now;
+      state.recovery_reason = reason;
+      state.last_injected_rules_hash = hash;
+      state.compaction_count += 1;
+      appendEvent(state, { at: now, action: 'marked', reason, last_injected_rules_hash: hash });
+      data.revision = (data.revision || 0) + 1;
+      report = '[LazyTrae] Context pressure detected. Post-compact recovery flag set.';
+    } else if (action === 'recover' || action === 'recover-if-needed') {
+      if (state.post_compact_recovery_needed !== true) {
+        throw noRecovery;
+      }
+      report = recoveryText(state);
+      state.post_compact_recovery_needed = false;
+      state.post_compact_recovered_at = now;
+      appendEvent(state, {
+        at: now,
+        action: 'recovered',
+        reason: state.recovery_reason || reason,
+        last_injected_rules_hash: state.last_injected_rules_hash || rulesHash(repoRoot),
+      });
+      data.revision = (data.revision || 0) + 1;
+    } else {
+      console.error(`Unknown context recovery action: ${action}`);
+      throw new Error('Unknown context recovery action');
+    }
+    return { members: [{ path: sessionsPath, content: JSON.stringify(data, null, 2) + '\n' }], result: report };
+  });
+  console.log(report);
+} catch (error) {
+  if (error !== noRecovery) throw error;
+  if (action === 'recover') console.log('[LazyTrae] No post-compact recovery pending.');
+}
 NODE

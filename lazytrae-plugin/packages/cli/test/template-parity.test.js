@@ -21,7 +21,7 @@ function readFiles(directory, prefix = '') {
 function readTraeTemplateFiles() {
   return readFiles(path.join(REPO_ROOT, 'packages', 'cli', 'templates'))
     .filter(relativePath => !['AGENTS.md', 'config.json', 'hooks.json'].includes(relativePath))
-    .filter(relativePath => !['evidence', 'schemas', 'state'].includes(relativePath.split(path.sep)[0]));
+    .filter(relativePath => !['evidence', 'schemas', 'state', 'cli-hooks'].includes(relativePath.split(path.sep)[0]));
 }
 
 function expectedTemplate(relativePath) {
@@ -167,7 +167,7 @@ test('MCP templates have no unbounded active npx defaults', () => {
 });
 
 test('MCP default guard rejects ranges, mutable tags, and disabled executables', () => {
-  for (const selector of ['^1.4.1', '~1.4.1', 'latest', 'next']) {
+  for (const selector of ['^2.0.0', '~2.0.0', 'latest', 'next']) {
     assert.throws(
       () => assertSafeMcpDefaults({
         optional: { command: 'npx', args: ['-y', `@example/mcp@${selector}`] },

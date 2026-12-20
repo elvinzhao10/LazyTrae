@@ -7,6 +7,8 @@ const { generateCandidate, invokeCandidate } = require('../lib/traecli-candidate
 const VALUE_FLAGS = new Set(['--request', '--executable', '--expected-sha256', '--fixture']);
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let current = process.cwd();
   while (true) {
     if (fs.existsSync(path.join(current, '.git'))) return current;

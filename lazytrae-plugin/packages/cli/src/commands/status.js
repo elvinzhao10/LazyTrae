@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { inspectHostProfile, inspectHostProfiles } = require('../lib/host-adapter-lifecycle');
+const { HOST_OPTIONS, hostLabel, readHost } = require('../lib/host-route');
 const { canonicalDigest } = require('../lib/host-adapter-fingerprint');
 const { CURRENT_VERSION, MACHINE_STATUS_CONTRACT_VERSION } = require('../lib/version');
 
@@ -14,6 +15,8 @@ const HOST_IDENTITIES = Object.freeze({
 const EXPECTED_HOSTS = Object.freeze(Object.keys(HOST_IDENTITIES));
 
 function detectRepoRoot() {
+  const explicitRoot = require('../lib/project-root-binding').getProjectRoot();
+  if (explicitRoot) return explicitRoot;
   let current = process.cwd();
   while (true) {
     if (fs.existsSync(path.join(current, '.git'))) return current;
@@ -93,7 +96,7 @@ function buildStatusReport(repoRoot, host, options = {}) {
 
 function run(args) {
   if (args.includes('--help') || args.includes('-h')) {
-    console.log('Usage: lazytrae status [--host ide|work|cli] [--skills-dir <absolute-path>] [--capability-probe <absolute-json>] [--capability-receipt <absolute-json>] [--client desktop|web|mobile] [--execution local|cloud] [--session-id <id>] [--now <RFC3339>] [--json]\n       lazytrae status --validate <absolute-json-path>');
+    console.log(`Usage: lazytrae status [--host ${HOST_OPTIONS}] [--skills-dir <absolute-path>] [--capability-probe <absolute-json>] [--capability-receipt <absolute-json>] [--client desktop|web|mobile] [--execution local|cloud] [--session-id <id>] [--now <RFC3339>] [--json]\n       lazytrae status --validate <absolute-json-path>`);
     return 0;
   }
   const validateIndex = args.indexOf('--validate');
@@ -120,8 +123,7 @@ function run(args) {
     index += 1;
   }
   const hostIndex = args.indexOf('--host');
-  const host = hostIndex === -1 ? null : args[hostIndex + 1];
-  if (hostIndex !== -1 && !['ide', 'work', 'cli'].includes(host)) throw new Error('--host must be ide, work, or cli');
+  const host = hostIndex === -1 ? null : readHost(args);
   const capabilityFlags = ['--capability-probe', '--capability-receipt', '--client', '--execution', '--session-id', '--now'];
   if (!host && capabilityFlags.some(flag => args.includes(flag))) throw new Error('capability evidence requires --host');
   const repoRoot = detectRepoRoot();
@@ -150,7 +152,7 @@ function run(args) {
   const profiles = report.profiles;
   if (args.includes('--json')) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   else for (const profile of profiles) {
-    console.log(`${profile.host}: PACKAGE ${profile.package_readiness.toUpperCase()}; HOST ${profile.host_readiness.toUpperCase()}`);
+    console.log(`${hostLabel(profile.host.slice('trae-'.length))} (${profile.host}): PACKAGE ${profile.package_readiness.toUpperCase()}; HOST ${profile.host_readiness.toUpperCase()}`);
     console.log(`  assets=${profile.package_assets.status} generated=${profile.generated_assets.status} config=${profile.config.status} probe=${profile.probe.status} registration=${profile.registration.status} session=${profile.session.status} mcp=${profile.mcp.status} observation=${profile.observation.status} support=${profile.support}`);
     const next = nextAction(profile);
     if (next) console.log(`  next: ${next}`);
@@ -171,9 +173,9 @@ function nextAction(profile) {
   }
   const mcpWaiting = profile.mcp.status === 'pending';
   if (profile.host === 'trae-ide' && mcpWaiting) {
-    return 'Trae IDE: Settings → MCP → enable "Enable project-level MCP" → confirm the popup, then start the lazytrae MCP server (a confirmed toggle is not a connection)';
+    return 'TRAE desktop, IDE window: Settings → MCP → enable "Enable project-level MCP" → confirm the popup, then start the lazytrae MCP server (a confirmed toggle is not a connection)';
   }
-  if (profile.host === 'trae-cli' && mcpWaiting) return 'register the lazytrae MCP server with TraeCode CLI, then re-run status with a live session';
+  if (profile.host === 'trae-cli' && mcpWaiting) return 'register the lazytrae MCP server with TRAE CLI, then re-run status with a live session';
   if (profile.host === 'trae-work' && mcpWaiting) return 'register the lazytrae MCP server manually in TraeWork MCP settings, then re-run status';
   if (profile.host_readiness === 'observed') return null;
   return `provide current host evidence (fresh session + MCP connection) for ${profile.host}`;
