@@ -219,7 +219,7 @@ test('two writers serialize identical replay and reject a conflicting event coll
       spawnChild(root, 'event', 'same', { EVENT_ID: id }),
       spawnChild(root, 'event', 'same', { EVENT_ID: id }),
     ]);
-    assert.deepEqual(identical.map(result => result.status).sort(), [0, 0]);
+    assert.deepEqual(identical.map(result => result.status).sort(), [0, 0], identical.map(result => result.stderr).join('\n'));
 
     const conflictId = `evt:transaction:conflict-${iteration}`;
     const conflicting = await Promise.all([
@@ -232,6 +232,25 @@ test('two writers serialize identical replay and reject a conflicting event coll
       assert.equal(events.filter(event => event.event_id === id).length, 1);
       assert.equal(events.filter(event => event.event_id === conflictId).length, 1);
     }
+  }
+});
+
+test('normal reads inspect a journal only while owning its run lock', t => {
+  const { root } = fixture(t);
+  const result = runChild(root, 'save', 'new', { LAZYTRAE_TRANSACTION_CRASH_AT: 'commit' });
+  assert.equal(result.status, 86, result.stderr);
+  const readFileSync = fs.readFileSync;
+  fs.readFileSync = function checkedRead(filePath, ...args) {
+    if (path.basename(String(filePath)) === 'journal.json') {
+      const owner = JSON.parse(readFileSync(path.join(lockPath(root), 'owner.json'), 'utf8'));
+      assert.equal(owner.pid, process.pid);
+    }
+    return readFileSync.call(this, filePath, ...args);
+  };
+  try {
+    assert.equal(loadLoop(root).generation, 'new');
+  } finally {
+    fs.readFileSync = readFileSync;
   }
 });
 
