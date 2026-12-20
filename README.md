@@ -89,6 +89,10 @@ You can also use `/lazy-ulw-plan <goal>` and `/lazy-start-work <plan>` where you
 
 TRAE remains a compatibility-only integration until hosted authorization and native activation can be observed. The unified TRAE CN desktop is the primary integration target. International TRAE has its own release channel and is untested for 2.0. Hosted CLI execution requires a TRAE account or an authorized enterprise PAT. See the [official sign-in guide](https://docs.trae.cn/cli_get-started-with-trae-cli). App capabilities vary by version and client. Use the [host guide for 2.0](docs/reference/host-status-2.0.0.md) for compatibility and setup. The local dashboard opens in the supported host browser or a same-machine browser.
 
+## Evaluation
+
+See the [2.0 professional-work evaluation](docs/reference/evaluation-2.0.0.md) for matched hosted results across 25 public GDPval briefs, including iterative audit, correction and an interactive handover. Native workers can improve output quality at additional latency and token cost, depending on the workload. The comparison was run in Kimi Code; host-specific acceptance remains in the host guide.
+
 ## Documentation
 
 - [Install and verify your integration](docs/03-install-and-host-verification.md)
