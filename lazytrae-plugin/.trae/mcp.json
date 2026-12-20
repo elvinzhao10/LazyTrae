@@ -3,7 +3,7 @@
     "lazytrae": {
       "command": "node",
       "args": ["__LAZYTRAE_RELEASE_LAUNCHER__", "--root", "__LAZYTRAE_PROJECT_ROOT__", "mcp"],
-      "description": "LazyTrae state, evidence, handoff, and local context MCP server — exposes 17 tools including the dashboard management and project record tools and heuristic symbol/reference/docs/dependency helpers",
+      "description": "LazyTrae state, evidence, handoff, and local context MCP server — exposes 18 tools including the dashboard management and project record tools and heuristic symbol/reference/docs/dependency helpers",
       "_lazytrae": {
         "schema_version": 1,
         "kind": "core",

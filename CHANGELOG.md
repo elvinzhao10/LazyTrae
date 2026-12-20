@@ -1,10 +1,10 @@
 # Changelog
 
-## [2.0.0] — Release candidate
+## [2.0.0] — 2026-12-19
 
 - Visual project workspace for engineering, research and operations.
 - Adaptive native collaboration with structured, editable visualizations.
-- Updated setup, onboarding and release documentation.
+- Updated setup, onboarding and release documentation. See [release details](RELEASE_NOTES.md).
 
 ## [1.4.2] — Release candidate
 

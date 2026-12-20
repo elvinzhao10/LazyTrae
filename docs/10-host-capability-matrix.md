@@ -1,6 +1,6 @@
 # Host capability matrix
 
-**Current documentation release: v2.0.0 (release candidate).** This is a boundary matrix, not a
+**Current documentation release: v2.0.0.** This is a boundary matrix, not a
 claim that a package result has made any host ready.
 
 LazyTrae deliberately aligns policy and package safety across Trae surfaces while keeping host adapters distinct. The same project assets may be present on two surfaces without both hosts exposing the same discovery or registration behavior.
@@ -33,7 +33,7 @@ The host adapter differs, but the safety model does not:
 - **Availability:** release configuration is the **documented package route**;
   supplied macOS IDE/Work results are an **observed prerelease route**; without
   a current Computer Use or user-supplied observation, **HOST READINESS:
-  PENDING**. No universal TraeCode CLI MCP command is assumed.
+  PENDING**. No public universal MCP registration command is assumed.
 
 - **Host integration:** IDE, Work, and CLI each own discovery, registration, session lifetime, and event delivery.
 - **State/path:** project assets live in `.trae/` and `.lazytrae/`; the verified Work skills path is macOS `~/.trae-cn/skills/`; host settings and credentials remain user-owned.

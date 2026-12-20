@@ -68,7 +68,8 @@ function assertPublicSetupLinks(content, documentationPath) {
 
 function assertTraeCliRemovalGuidance(content, documentationPath) {
   assert.doesNotMatch(content, /trae-cli\s+mcp\s+remove\s+lazytrae/i, `${documentationPath} must not advertise a universal TraeCode CLI MCP removal command`);
-  assert.match(content, /TraeCode CLI[\s\S]*selected build's\s+documented\/manual MCP settings flow/i, `${documentationPath} must direct TraeCode CLI removal through the selected build's documented/manual MCP settings flow`);
+  assert.match(content, /TRAE CLI[^\n]*on builds that expose it[\s\S]*traecli mcp remove NAME[\s\S]*traecli mcp list[\s\S]*new\s+session/i, `${documentationPath} must qualify the native CLI removal route and verify the result`);
+  assert.match(content, /For older builds, use their MCP settings/i, `${documentationPath} must retain the build-specific settings fallback`);
 }
 
 test('Given installed LazyTrae guidance, when its package boundary is checked, then readiness and offboarding remain explicit', () => {
@@ -119,7 +120,7 @@ test('Given safe-removal guidance, when TraeCode CLI host removal is documented,
   assertTraeCliRemovalGuidance(fs.readFileSync(safeRemovalPath, 'utf8'), safeRemovalPath);
 });
 
-test('Given v1.2 host-readiness documentation, when current release boundaries are checked, then native hosts, v2 evidence, and inert generation stay explicit', () => {
+test('Given 2.0 host-readiness documentation, when current release boundaries are checked, then native hosts, v2 evidence, and inert generation stay explicit', () => {
   const currentPaths = [
     'README.md',
     'AGENTS.md',
@@ -131,16 +132,16 @@ test('Given v1.2 host-readiness documentation, when current release boundaries a
 
   for (const relativePath of currentPaths) {
     const content = fs.readFileSync(path.join(repositoryRoot, relativePath), 'utf8');
-    const expectedVersion = relativePath === 'lazytrae-evaluation.md' ? /1\.3\.3/ : /1\.4\.1/;
+    const expectedVersion = relativePath === 'lazytrae-evaluation.md' ? /1\.3\.3/ : /2\.0\.0/;
     assert.match(content, expectedVersion, `${relativePath} must retain its current or historical release identity`);
     if (relativePath === 'README.md') {
       assertPublicSetupLinks(content, relativePath);
-      assert.match(content, /TRAE Desktop, IDE window[\s\S]*TRAE Desktop, Agent window[\s\S]*TRAE CLI/, 'public README must identify current client routes');
-      assert.match(content, /Legacy TraeWork[\s\S]*--host legacy-work/, 'public README must distinguish the legacy adapter');
+      assert.match(content, /TRAE (?:CN )?Desktop, IDE window[\s\S]*TRAE (?:CN )?Desktop, Agent window[\s\S]*TRAE CLI/, 'public README must identify current client routes');
+      assert.match(content, /Legacy (?:standalone )?(?:TRAE Work|TraeWork)[\s\S]*--host legacy-work/i, 'public README must distinguish the legacy adapter');
     } else {
       const hosts = ['AGENTS.md', 'docs/03-install-and-host-verification.md'].includes(relativePath)
         ? /TRAE Desktop[\s\S]*TRAE CLI[\s\S]*legacy-work/
-        : /TraeCode[\s\S]*TraeWork[\s\S]*TraeCode CLI/;
+        : /(?:TRAE Desktop|TraeCode)[\s\S]*TraeWork[\s\S]*(?:TRAE CLI|TraeCode CLI)/;
       assert.match(content, hosts, `${relativePath} must keep the compatibility host sections`);
       assert.match(content, /package readiness[\s\S]{0,300}host readiness|host readiness[\s\S]{0,300}package readiness/i, `${relativePath} must separate package and host readiness`);
     }
@@ -158,7 +159,7 @@ test('Given v1.2 host-readiness documentation, when current release boundaries a
   assert.match(evaluation, /v1[\s\S]{0,180}(?:historical|read-only|immutable)/i, 'v1 evidence must remain historical only');
 });
 
-test('Given current v1.2 documentation references, when a linked Markdown or JSON artifact is resolved, then missing targets are rejected', () => {
+test('Given current 2.0 documentation references, when a linked Markdown or JSON artifact is resolved, then missing targets are rejected', () => {
   const requiredReferences = [
     'docs/v1.3.0-supported-route.md',
     'RELEASE_NOTES.md',
@@ -179,7 +180,7 @@ test('Given current v1.2 documentation references, when a linked Markdown or JSO
 test('Given maintainer documentation, when contributor verification guidance is checked, then it describes the current suite without unsupported source-tree readiness commands', () => {
   const packageAgents = fs.readFileSync(path.join(repositoryRoot, 'lazytrae-plugin', 'packages', 'cli', 'AGENTS.md'), 'utf8');
 
-  assert.match(packageAgents, /1\.4\.1/, 'CLI maintainer guidance must name the packaged baseline');
+  assert.match(packageAgents, /2\.0\.0/, 'CLI maintainer guidance must name the packaged baseline');
   assert.match(packageAgents, /broad Node test suite/i, 'CLI maintainer guidance must describe the current suite');
   assert.doesNotMatch(packageAgents, /v0\.13|250 LOC|Currently thin/i, 'CLI maintainer guidance must not retain stale constraints');
   assert.match(packageAgents, /node --test test\/documentation-regression\.test\.js/, 'CLI maintainer guidance must name a focused documentation check');

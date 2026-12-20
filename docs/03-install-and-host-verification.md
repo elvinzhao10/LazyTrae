@@ -91,7 +91,8 @@ CLI, use `load-check --host cli`. Copy only the JSON between
 `LAZYTRAE_MCP_JSON_BEGIN` and `LAZYTRAE_MCP_JSON_END`. After approval, paste it
 into Work's **Settings → MCP**. For CLI 2.0 manual setup, pass one server
 object to `traecli mcp add-json NAME JSON`. Registration and tool discovery
-passed in an isolated 0.221.0 profile. Model-backed operation remains pending.
+passed in an isolated 0.221.0 profile. Model-backed operation remains pending. No public universal MCP registration
+command is assumed.
 
 ## v1.1 independent native-host evidence
 

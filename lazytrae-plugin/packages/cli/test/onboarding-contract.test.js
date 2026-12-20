@@ -124,7 +124,7 @@ test('local-first onboarding protocol covers every stage and host readiness boun
   const hostRoutes = fs.readFileSync(path.join(REPOSITORY_ROOT, 'docs', 'reference', 'host-routes.md'), 'utf8');
   assert.match(hostRoutes, /TraeCode[\s\S]*\.trae\/mcp\.json[\s\S]*generated[\s\S]*command: node/i);
   assert.match(hostRoutes, /TraeWork[\s\S]*Skills copy\/import[\s\S]*manual/i);
-  assert.match(hostRoutes, /TraeCode CLI[\s\S]*load-check --host cli[\s\S]*documented\/manual/i);
+  assert.match(hostRoutes, /load-check --host cli[\s\S]*tested CLI 2\.0 build[\s\S]*traecli mcp add-json NAME JSON[\s\S]*settings for builds without that subcommand/i);
   assert.doesNotMatch(hostRoutes, /trae-cli mcp add-json/i);
 
   const readme = fs.readFileSync(path.join(REPOSITORY_ROOT, 'README.md'), 'utf8');

@@ -21,7 +21,7 @@ function readFiles(directory, prefix = '') {
 function readTraeTemplateFiles() {
   return readFiles(path.join(REPO_ROOT, 'packages', 'cli', 'templates'))
     .filter(relativePath => !['AGENTS.md', 'config.json', 'hooks.json'].includes(relativePath))
-    .filter(relativePath => !['evidence', 'schemas', 'state'].includes(relativePath.split(path.sep)[0]));
+    .filter(relativePath => !['evidence', 'schemas', 'state', 'cli-hooks'].includes(relativePath.split(path.sep)[0]));
 }
 
 function expectedTemplate(relativePath) {

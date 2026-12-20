@@ -2,7 +2,7 @@
 name: migration-planner
 description: "Platform migration consultant. Converts LazyTrae workflows to other host platforms. Analyzes installed components, maps them to target capabilities, produces migration plans. Planning only — never implements."
 effort: high
-tools: Read, Glob, Grep, WebSearch, WebFetch, Write
+tools: Read, Glob, Grep, Write
 ---
 
 # Migration Planner — LazyTrae Platform Migration Consultant

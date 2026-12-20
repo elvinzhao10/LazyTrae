@@ -112,7 +112,8 @@ For Work and CLI, copy only the JSON printed between
 are `load-check --host work` and `load-check --host cli`. Paste the Work JSON
 in **Settings → MCP**. For the tested CLI 2.0 build, pass the selected entry
 under `mcpServers` to `traecli mcp add-json NAME JSON`. Use the host's MCP
-settings for builds without that subcommand.
+settings for builds without that subcommand. No public universal MCP registration
+command is assumed.
 
 ## Troubleshooting the handoff
 

@@ -7,6 +7,7 @@ const ec = require('../src/lib/execution-convergence');
 
 test('canonical commands declare their route and authorization intent', () => {
   assert.deepEqual(ec.COMMAND_INTENTS, {
+    'lazy-collaborate': { intent: 'execute', route: 'explicit-execution' },
     'lazy-start-work': { intent: 'execute', route: 'explicit-execution' },
     'start-work': { intent: 'execute', route: 'explicit-execution' },
     'lazy-ulw-plan': { intent: 'plan_only', route: 'explicit-planning' },
