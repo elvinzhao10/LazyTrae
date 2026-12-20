@@ -1,6 +1,6 @@
 # LazyTrae
 
-![LazySeries family mark](docs/images/lazyseries-v2.png)
+![LazyTrae](lazytrae-banner.jpg)
 
 [![Version 2.0.0](https://img.shields.io/badge/release-2.0.0-0d9488)](RELEASE_NOTES.md)
 [![CI](https://github.com/elvinzhao10/LazyTrae/actions/workflows/ci.yml/badge.svg)](https://github.com/elvinzhao10/LazyTrae/actions/workflows/ci.yml)
